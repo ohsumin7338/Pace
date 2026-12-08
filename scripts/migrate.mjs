@@ -20,6 +20,8 @@ export async function migrate(connectionString, { reset = false, log = console.l
   }
   const client = new pg.Client({ connectionString });
   await client.connect();
+  // 동시에 두 배포가 빌드되어도 마이그레이션은 한 번에 하나만 실행
+  await client.query("SELECT pg_advisory_lock(7238001)");
   try {
     if (reset) {
       await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -45,6 +47,7 @@ export async function migrate(connectionString, { reset = false, log = console.l
       }
     }
   } finally {
+    await client.query("SELECT pg_advisory_unlock(7238001)").catch(() => {});
     await client.end();
   }
 }

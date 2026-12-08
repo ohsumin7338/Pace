@@ -29,39 +29,37 @@ git remote add origin https://github.com/<계정>/pace.git
 git push -u origin main
 ```
 
-## 2. Neon (운영 DB)
+## 2. Vercel 프로젝트 + Neon 운영 DB
 
-1. Neon 에서 새 프로젝트를 만들고 리전은 가까운 곳(예: AWS ap-northeast)을 고릅니다.
-2. 운영용 데이터베이스 `pace_prod` 를 사용합니다. 개발·테스트는 로컬 DB(`pace_dev`, `pace_test`, `pace_e2e`)이므로 운영 DB 와 분리됩니다.
-3. **소유자(owner) 연결 문자열**로 마이그레이션만 실행합니다(로컬 터미널, 일회성 환경변수):
+실제로 사용한 방식은 **Vercel 의 Neon 연동(Storage → Neon)** 입니다. 연동이 `DATABASE_URL`(풀러 경유)과 `DATABASE_URL_UNPOOLED`(직접 연결)를 Vercel 환경변수로 넣어 주므로, 접속 문자열을 사람이 복사·붙여넣기 하지 않습니다.
 
-```powershell
-$env:DATABASE_URL = "<Neon owner 연결 문자열, sslmode=require>"
-node scripts/migrate.mjs
-npm run contract:check
-Remove-Item Env:DATABASE_URL
-```
-
-`migrate.mjs` 는 원격 DB 에서 `--reset` 을 거부합니다. 운영 DB 에는 테스트 데이터나 초기화를 실행하지 않습니다.
-
-4. 앱 전용 **최소 권한 역할**을 만듭니다(SQL 은 [DATABASE_DESIGN.md](DATABASE_DESIGN.md) "최소 권한" 절). 앱 역할은 SELECT/INSERT/UPDATE 만 갖고 DELETE·DDL 권한은 없습니다.
-5. 앱 역할의 **pooled** 연결 문자열을 준비합니다.
-
-## 3. Vercel
-
-1. Vercel 에서 GitHub 저장소 `pace` 를 Import 합니다(Framework: Next.js, 기본 빌드 명령).
-2. Environment Variables (Production):
+1. Vercel 에서 GitHub 저장소 `pace` 를 Import 합니다(Framework: Next.js, 빌드 명령 기본값 `npm run build`).
+2. 프로젝트 → Storage → Neon 데이터베이스 생성 후 프로젝트에 연결합니다. **Production 환경에만** 연결합니다(Preview 빌드가 운영 DB 를 쓰지 않도록).
+3. 선택 환경변수
 
 | 이름 | 값 | 비고 |
 |---|---|---|
-| `DATABASE_URL` | 앱 역할 pooled 연결 문자열 | **`NEXT_PUBLIC_` 접두사 금지** |
-| `PG_POOL_MAX` | `3` (선택) | 서버리스 인스턴스당 연결 수 |
-| `PACE_WRITE_LIMIT_PER_MIN` | `120` (선택) | 인스턴스별 쓰기 요청 제한 |
+| `PG_POOL_MAX` | `3` | 서버리스 인스턴스당 연결 수 |
+| `PACE_WRITE_LIMIT_PER_MIN` | `120` | 인스턴스별 쓰기 요청 제한 |
 
-3. Preview 환경에는 운영 DB 를 연결하지 않습니다(필요하면 Neon branch 를 별도로 사용).
-4. Deploy.
+`NEXT_PUBLIC_` 접두사가 붙은 DB 변수는 만들지 않습니다.
 
-## 4. 배포 후 확인
+4. Redeploy(Production).
+
+### 마이그레이션
+
+`npm run build` = `node scripts/build-migrate.mjs && next build`.
+
+- `VERCEL_ENV=production` 일 때만 `migrations/*.sql` 중 아직 적용되지 않은 파일을 적용합니다. `DATABASE_URL_UNPOOLED` 를 우선 사용합니다.
+- 로컬·Preview 빌드에서는 건너뜁니다.
+- `pg_advisory_lock` 으로 동시 빌드에서도 한 번만 실행되고, 초기화(`--reset`)는 원격 DB 에서 항상 거부됩니다.
+- 마이그레이션이 실패하면 빌드가 실패하므로, 스키마가 맞지 않는 앱이 배포되지 않습니다.
+
+### 최소 권한 역할 (권장, 후속 작업)
+
+Neon 연동 기본 역할은 DB 소유자입니다. 운영 안정화 후 [DATABASE_DESIGN.md](DATABASE_DESIGN.md) "DB 계정 최소 권한" 의 `pace_app` 역할을 만들고, Vercel `DATABASE_URL` 을 그 역할의 주소로 바꾸는 것을 권장합니다(마이그레이션은 `DATABASE_URL_UNPOOLED` 소유자 주소로 계속 실행).
+
+## 3. 배포 후 확인
 
 1. `https://<배포 주소>/api/health` → `{"ok":true,"db":"connected",…}`
 2. **새 시크릿 창**에서 결과물 URL 과 GitHub 소스 URL 이 로그인 없이 열리는지 확인(C01).
@@ -71,11 +69,11 @@ Remove-Item Env:DATABASE_URL
 6. 다른 브라우저에서 같은 계획·할 일의 ID·날짜·값·단위가 같은지 확인(C35).
 7. `/data` 에서 내보내기 → 화면 값과 비교(C36).
 
-## 5. 과제 7 대비
+## 4. 과제 7 대비
 
 로그인·접근 제어는 이번 과제에 넣지 않았습니다. 추가 시 방향은 [ARCHITECTURE.md](ARCHITECTURE.md) "과제 7 확장" 절을 따릅니다(`owner_id` 컬럼 추가 마이그레이션, 서버 함수에 소유자 조건 추가, 공개 안내 문구 교체).
 
-## 6. 롤백
+## 5. 롤백
 
 - 앱: Vercel 에서 이전 배포로 Promote.
 - DB: 마이그레이션은 추가만 하는 방식으로 작성합니다. 운영 데이터 삭제·초기화는 하지 않습니다. 필요하면 Neon 의 시점 복구(branch from timestamp)를 사용합니다.

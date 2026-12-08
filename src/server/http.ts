@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import "server-only";
 import { NextResponse } from "next/server";
 import { AppError, toErrorBody } from "./errors";
@@ -55,6 +56,8 @@ export function handler<P = Record<string, string>>(fn: (req: Request, params: P
       if (out instanceof Response) return out;
       return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
     } catch (e) {
+      // Next.js 내부 제어 신호(프리렌더 중단 등)는 오류로 바꾸지 않고 그대로 던짐
+      unstable_rethrow(e);
       const { status, body } = toErrorBody(e);
       return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
     }
