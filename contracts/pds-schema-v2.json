@@ -1,0 +1,1109 @@
+{
+  "$comment": "PACE Plan-Do-See 스키마 계약서. tables 섹션은 실제 DB 카탈로그에서 생성되며 `npm run contract:check` 와 tests/integration/contract.test.ts 가 실제 DB와 일치하는지 검증합니다.",
+  "schemaVersion": "2.0.0",
+  "name": "pace-pds",
+  "database": {
+    "engine": "PostgreSQL",
+    "minimumVersion": "15",
+    "migrations": [
+      "migrations/0001_init.sql"
+    ],
+    "schema": "public"
+  },
+  "timeRules": {
+    "storageTimezone": "UTC",
+    "displayTimezone": "Asia/Seoul",
+    "timestampColumns": "timestamptz — started_at, ended_at, created_at, updated_at, deleted_at, completed_at, revoked_at, snapshot_at",
+    "dateColumns": "date — plans.start_date/end_date, tasks.due_date, reviews.period_start/period_end. 시간대 없는 한국(Asia/Seoul) 달력 날짜로 해석",
+    "today": "서버가 현재 UTC 시각에 +09:00 을 적용해 계산한 한국 날짜",
+    "apiFormat": "date: YYYY-MM-DD, timestamp: ISO 8601 (응답은 UTC 'Z', 요청은 시간대 오프셋 필수)"
+  },
+  "units": {
+    "plans.estimated_minutes": "minute, integer, 0..100000",
+    "tasks.estimated_minutes": "minute, integer, 0..10000",
+    "execution_logs.break_minutes": "minute, integer, 0..1440",
+    "execution_logs.actual_minutes": "minute, integer — DB 생성 컬럼: floor((ended_at - started_at) 초 / 60) - break_minutes. 초 단위는 버림. ended_at 이 NULL(타이머 진행 중)이면 NULL",
+    "rounding": "모든 시간 값은 정수 분. 완료율만 소수 첫째 자리 반올림(%)"
+  },
+  "relationships": [
+    {
+      "from": "plan_revisions.plan_id",
+      "to": "plans.id",
+      "cardinality": "plans 1 : N plan_revisions (최소 1, revision 1 = 최초 계획)"
+    },
+    {
+      "from": "tasks.plan_id",
+      "to": "plans.id",
+      "cardinality": "plans 1 : N tasks"
+    },
+    {
+      "from": "task_tags.task_id",
+      "to": "tasks.id",
+      "cardinality": "tasks N : M tags (task_tags 경유)"
+    },
+    {
+      "from": "task_tags.tag_id",
+      "to": "tags.id",
+      "cardinality": "tags 1 : N task_tags"
+    },
+    {
+      "from": "execution_logs.task_id",
+      "to": "tasks.id",
+      "cardinality": "tasks 1 : N execution_logs"
+    },
+    {
+      "from": "task_completions.task_id",
+      "to": "tasks.id",
+      "cardinality": "tasks 1 : N task_completions (활성 완료는 최대 1)"
+    },
+    {
+      "from": "task_completions.execution_log_id",
+      "to": "execution_logs.id",
+      "cardinality": "execution_logs 1 : 0..1 task_completions (완료와 함께 제출된 실행 기록)"
+    },
+    {
+      "from": "reviews.plan_id",
+      "to": "plans.id",
+      "cardinality": "plans 1 : N reviews"
+    },
+    {
+      "from": "reviews.next_plan_id",
+      "to": "plans.id",
+      "cardinality": "reviews 0..1 : 0..1 plans (UNIQUE — 회고 개선점이 반영된 다음 계획)"
+    }
+  ],
+  "deletionPolicy": {
+    "foreignKeys": "모든 업무 외래키는 ON DELETE RESTRICT (task_tags.task_id 만 CASCADE). 고아 기록이 생기지 않음",
+    "plans": "삭제 API 없음. 상태(active/completed/archived)로 관리",
+    "plan_revisions": "INSERT 전용. UPDATE/DELETE 는 트리거 plan_revisions_append_only 가 거부",
+    "tasks": "soft delete — deleted_at 기록. 목록·검색·집계·근거에서 서버가 제외. 물리 삭제 API 없음",
+    "execution_logs": "soft delete — deleted_at 기록. 활성 완료 기록과 연결된 실행 기록은 삭제 불가",
+    "task_completions": "DELETE 금지(트리거). 완료 취소는 revoked_at 기록",
+    "reviews": "삭제 API 없음",
+    "bulkDelete": "제공하지 않음"
+  },
+  "planRevisionPolicy": {
+    "create": "plans INSERT 와 plan_revisions(revision=1, changed_fields='{}') INSERT 를 한 트랜잭션으로 처리",
+    "update": "SELECT … FOR UPDATE 로 계획 행 잠금 → expectedRevision == current_revision 검증 → plans 현재 값 갱신 + current_revision+1 → plan_revisions 에 전체 스냅샷과 changed_fields 추가. 한 트랜잭션",
+    "idStability": "수정해도 plans.id 는 바뀌지 않음",
+    "uniqueness": "UNIQUE (plan_id, revision)",
+    "original": "revision = 1 행은 최초 계획이며 수정·삭제 불가"
+  },
+  "completionPolicy": {
+    "stateMachine": "todo → in_progress → done (완료 API), done → in_progress (완료 취소 API). todo ↔ in_progress 는 일반 수정",
+    "complete": "POST /api/tasks/{id}/complete, body.expectedCycle = 요청 시점 tasks.completion_cycle. 할 일 행 잠금 후: 미완료이고 cycle 일치 → completion_cycle+1, task_completions INSERT, status='done' (+선택 실행 기록 INSERT) 한 트랜잭션. 이미 done 이고 completion_cycle == expectedCycle+1 → 기존 활성 완료 반환(200, already_completed). 그 외 → 409 STALE_CYCLE",
+    "uncomplete": "POST /api/tasks/{id}/uncomplete, body.expectedCycle = 현재 completion_cycle. 활성 완료 revoked_at=now(), status='in_progress', completed_at=NULL. 이미 미완료면 200 already_uncompleted",
+    "recomplete": "완료 취소 후 다시 완료하면 새 completion_cycle(cycle+1)의 새 완료 기록",
+    "lateRequest": "완료 취소 이전 주기의 늦은 완료 요청은 expectedCycle 불일치로 409, 같은 키 재전송은 저장된 과거 응답만 재생하고 상태를 바꾸지 않음",
+    "dbGuarantees": [
+      "task_completions_one_active_uq: UNIQUE (task_id) WHERE revoked_at IS NULL",
+      "task_completions_task_cycle_uq: UNIQUE (task_id, cycle)",
+      "tasks_done_has_completed_at_chk: (status='done') = (completed_at IS NOT NULL)",
+      "tasks_completion_consistency / task_completions_consistency: DEFERRABLE INITIALLY DEFERRED 제약 트리거 — 커밋 시 status='done' ⇔ cycle 이 일치하는 활성 완료 1건"
+    ]
+  },
+  "idempotencyPolicy": {
+    "header": "Idempotency-Key (8~100자, [A-Za-z0-9._:-]) — 완료·완료 취소 API 필수",
+    "storage": "idempotency_keys PRIMARY KEY (scope, key). scope = 'complete:{taskId}' | 'uncomplete:{taskId}'",
+    "sameKeySameBody": "저장된 status_code·response 를 그대로 반환, replayed=true, 응답 헤더 Idempotent-Replayed: true",
+    "sameKeyDifferentBody": "422 IDEMPOTENCY_KEY_REUSED (request_hash = sha256(op, taskId, body))",
+    "differentKeysConcurrent": "할 일 행 잠금으로 직렬화되어 첫 요청만 완료 기록을 만들고 나머지는 already_completed",
+    "clientBehavior": "사용자 클릭 1회마다 새 키를 만들고, 네트워크 재시도 시 같은 키를 재사용"
+  },
+  "aggregationRules": {
+    "scope": "기본: 선택한 계획의 삭제되지 않은 모든 할 일. 계획 미선택 시 전체 계획. 기간(from/to) 지정 시 마감일이 기간 안에 있는 할 일만(마감일 없는 할 일 제외)",
+    "plannedCount": "대상 할 일 수 (deleted_at IS NULL)",
+    "completedCount": "대상 중 status = 'done'",
+    "delayedCount": "대상 중 status <> 'done' AND due_date < 오늘(Asia/Seoul). 오늘 마감은 지연 아님. 완료된 할 일은 제외",
+    "blockedCount": "대상 중 삭제되지 않은 실행 기록에 blocker_reason 이 1건 이상 있는 서로 다른 할 일 수",
+    "estimatedMinutes": "대상 할 일 estimated_minutes 합계",
+    "actualMinutes": "대상 할 일의 유효 실행 기록(deleted_at IS NULL AND ended_at IS NOT NULL) actual_minutes 합계",
+    "diffMinutes": "actualMinutes - estimatedMinutes",
+    "completionRate": "plannedCount = 0 이면 0, 아니면 round(completedCount / plannedCount × 100, 1)",
+    "empty": "대상이 없으면 모든 값 0",
+    "trend": "유효 실행 기록을 started_at 의 한국 날짜로 묶은 actual_minutes 합계 (총합 = actualMinutes)",
+    "evidence": "GET /api/stats/evidence/{metric} 은 집계와 같은 함수·같은 원본으로 해당 지표를 구성한 기록만 반환하고 evidenceTotal == metricValue 를 함께 제공",
+    "reviewSnapshot": "reviews.snapshot 에 저장 시점의 scope·metrics·taskIds·today·computedAt 를 보존. 실시간 집계와 구분해 표시"
+  },
+  "exportRules": {
+    "endpoint": "GET /api/export",
+    "format": "단일 JSON 파일 (Content-Disposition: attachment; filename=pace-export-YYYY-MM-DD.json)",
+    "consistency": "REPEATABLE READ, READ ONLY 트랜잭션 한 번으로 모든 테이블을 읽음",
+    "includes": [
+      "schemaVersion",
+      "exportedAt",
+      "timezone",
+      "units",
+      "counts",
+      "plans",
+      "plan_revisions",
+      "tasks",
+      "tags",
+      "task_tags",
+      "execution_logs",
+      "task_completions",
+      "reviews"
+    ],
+    "keys": "모든 기본키·외래키 컬럼을 원래 값 그대로 포함",
+    "deleted": "soft delete 된 tasks/execution_logs 도 포함하며 is_deleted=true 로 구분",
+    "excludes": [
+      "DB 접속 문자열",
+      "환경변수",
+      "서버 비밀값",
+      "idempotency_keys(내부 재시도 캐시)"
+    ]
+  },
+  "accessControl": {
+    "current": "없음 — 로그인 없는 공개 실습 서비스. 링크를 아는 누구나 읽기·수정 가능",
+    "plannedForAssignment7": "plans 에 owner_id 추가 후 하위 테이블은 plan_id 경유로 소유 확인. src/server/* 데이터 접근 계층에 인가 검사 삽입"
+  },
+  "tables": {
+    "plans": {
+      "description": "계획의 현재 값. id 는 수정해도 유지",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "start_date",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "end_date",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "priority",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "success_criteria",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": "'active'::text"
+        },
+        {
+          "name": "current_revision",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "carried_improvement",
+          "type": "text",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [],
+      "checkConstraints": [
+        {
+          "name": "plans_carried_improvement_check",
+          "definition": "CHECK (((carried_improvement IS NULL) OR (char_length(carried_improvement) <= 1000)))"
+        },
+        {
+          "name": "plans_current_revision_check",
+          "definition": "CHECK ((current_revision >= 1))"
+        },
+        {
+          "name": "plans_description_check",
+          "definition": "CHECK ((char_length(description) <= 2000))"
+        },
+        {
+          "name": "plans_estimated_minutes_check",
+          "definition": "CHECK (((estimated_minutes >= 0) AND (estimated_minutes <= 100000)))"
+        },
+        {
+          "name": "plans_period_chk",
+          "definition": "CHECK ((end_date >= start_date))"
+        },
+        {
+          "name": "plans_priority_check",
+          "definition": "CHECK ((priority = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))"
+        },
+        {
+          "name": "plans_status_check",
+          "definition": "CHECK ((status = ANY (ARRAY['active'::text, 'completed'::text, 'archived'::text])))"
+        },
+        {
+          "name": "plans_success_criteria_check",
+          "definition": "CHECK (((char_length(btrim(success_criteria)) >= 1) AND (char_length(btrim(success_criteria)) <= 1000)))"
+        },
+        {
+          "name": "plans_title_check",
+          "definition": "CHECK (((char_length(btrim(title)) >= 1) AND (char_length(btrim(title)) <= 120)))"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "plans_status_idx",
+          "definition": "CREATE INDEX plans_status_idx ON plans USING btree (status, start_date)"
+        }
+      ],
+      "triggers": []
+    },
+    "plan_revisions": {
+      "description": "최초 계획(revision 1)과 모든 수정본의 전체 스냅샷 — append-only",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "plan_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "start_date",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "end_date",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "priority",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "success_criteria",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "changed_fields",
+          "type": "text[]",
+          "nullable": false,
+          "default": "'{}'::text[]"
+        },
+        {
+          "name": "change_note",
+          "type": "text",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [
+        {
+          "name": "plan_revisions_plan_id_fkey",
+          "columns": "{plan_id}",
+          "references": {
+            "table": "plans",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "plan_revisions_plan_revision_uq",
+          "columns": "{plan_id,revision}"
+        }
+      ],
+      "uniqueIndexes": [],
+      "checkConstraints": [
+        {
+          "name": "plan_revisions_change_note_check",
+          "definition": "CHECK (((change_note IS NULL) OR (char_length(change_note) <= 500)))"
+        },
+        {
+          "name": "plan_revisions_estimated_minutes_check",
+          "definition": "CHECK (((estimated_minutes >= 0) AND (estimated_minutes <= 100000)))"
+        },
+        {
+          "name": "plan_revisions_first_has_no_changes_chk",
+          "definition": "CHECK (((revision > 1) OR (cardinality(changed_fields) = 0)))"
+        },
+        {
+          "name": "plan_revisions_period_chk",
+          "definition": "CHECK ((end_date >= start_date))"
+        },
+        {
+          "name": "plan_revisions_priority_check",
+          "definition": "CHECK ((priority = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))"
+        },
+        {
+          "name": "plan_revisions_revision_check",
+          "definition": "CHECK ((revision >= 1))"
+        },
+        {
+          "name": "plan_revisions_status_check",
+          "definition": "CHECK ((status = ANY (ARRAY['active'::text, 'completed'::text, 'archived'::text])))"
+        }
+      ],
+      "indexes": [],
+      "triggers": [
+        "plan_revisions_append_only"
+      ]
+    },
+    "tags": {
+      "description": "태그 사전 (대소문자 무시 UNIQUE)",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [
+        {
+          "name": "tags_name_lower_uq",
+          "definition": "CREATE UNIQUE INDEX tags_name_lower_uq ON tags USING btree (lower(name))"
+        }
+      ],
+      "checkConstraints": [
+        {
+          "name": "tags_name_check",
+          "definition": "CHECK ((((char_length(name) >= 1) AND (char_length(name) <= 30)) AND (name = btrim(name))))"
+        }
+      ],
+      "indexes": [],
+      "triggers": []
+    },
+    "tasks": {
+      "description": "할 일. 반드시 plans 에 연결. soft delete. completion_cycle = 완료 주기, version = 낙관적 동시성",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "plan_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "due_date",
+          "type": "date",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "priority",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": "'todo'::text"
+        },
+        {
+          "name": "completion_cycle",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": null
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [
+        {
+          "name": "tasks_plan_id_fkey",
+          "columns": "{plan_id}",
+          "references": {
+            "table": "plans",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        }
+      ],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [],
+      "checkConstraints": [
+        {
+          "name": "tasks_completion_cycle_check",
+          "definition": "CHECK ((completion_cycle >= 0))"
+        },
+        {
+          "name": "tasks_description_check",
+          "definition": "CHECK ((char_length(description) <= 5000))"
+        },
+        {
+          "name": "tasks_done_has_completed_at_chk",
+          "definition": "CHECK (((status = 'done'::text) = (completed_at IS NOT NULL)))"
+        },
+        {
+          "name": "tasks_done_has_cycle_chk",
+          "definition": "CHECK (((status <> 'done'::text) OR (completion_cycle >= 1)))"
+        },
+        {
+          "name": "tasks_estimated_minutes_check",
+          "definition": "CHECK (((estimated_minutes >= 0) AND (estimated_minutes <= 10000)))"
+        },
+        {
+          "name": "tasks_priority_check",
+          "definition": "CHECK ((priority = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))"
+        },
+        {
+          "name": "tasks_status_check",
+          "definition": "CHECK ((status = ANY (ARRAY['todo'::text, 'in_progress'::text, 'done'::text])))"
+        },
+        {
+          "name": "tasks_title_check",
+          "definition": "CHECK (((char_length(btrim(title)) >= 1) AND (char_length(btrim(title)) <= 200)))"
+        },
+        {
+          "name": "tasks_version_check",
+          "definition": "CHECK ((version >= 1))"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "tasks_due_idx",
+          "definition": "CREATE INDEX tasks_due_idx ON tasks USING btree (due_date, id) WHERE (deleted_at IS NULL)"
+        },
+        {
+          "name": "tasks_plan_idx",
+          "definition": "CREATE INDEX tasks_plan_idx ON tasks USING btree (plan_id) WHERE (deleted_at IS NULL)"
+        },
+        {
+          "name": "tasks_status_idx",
+          "definition": "CREATE INDEX tasks_status_idx ON tasks USING btree (status) WHERE (deleted_at IS NULL)"
+        }
+      ],
+      "triggers": [
+        "tasks_completion_consistency"
+      ]
+    },
+    "task_tags": {
+      "description": "할 일-태그 N:M",
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "tag_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        }
+      ],
+      "primaryKey": "{task_id,tag_id}",
+      "foreignKeys": [
+        {
+          "name": "task_tags_tag_id_fkey",
+          "columns": "{tag_id}",
+          "references": {
+            "table": "tags",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "task_tags_task_id_fkey",
+          "columns": "{task_id}",
+          "references": {
+            "table": "tasks",
+            "columns": "{id}"
+          },
+          "onDelete": "CASCADE"
+        }
+      ],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [],
+      "checkConstraints": [],
+      "indexes": [
+        {
+          "name": "task_tags_tag_idx",
+          "definition": "CREATE INDEX task_tags_tag_idx ON task_tags USING btree (tag_id)"
+        }
+      ],
+      "triggers": []
+    },
+    "execution_logs": {
+      "description": "실제 실행 기록(Do). 예상 시간과 분리 저장, actual_minutes 는 DB 생성 컬럼",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "task_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "break_minutes",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "actual_minutes",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "generated": "\nCASE\n    WHEN (ended_at IS NULL) THEN NULL::integer\n    ELSE ((floor((EXTRACT(epoch FROM (ended_at - started_at)) / (60)::numeric)))::integer - break_minutes)\nEND"
+        },
+        {
+          "name": "blocker_reason",
+          "type": "text",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "memo",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": null
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [
+        {
+          "name": "execution_logs_task_id_fkey",
+          "columns": "{task_id}",
+          "references": {
+            "table": "tasks",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        }
+      ],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [
+        {
+          "name": "execution_logs_one_running_uq",
+          "definition": "CREATE UNIQUE INDEX execution_logs_one_running_uq ON execution_logs USING btree (task_id) WHERE ((ended_at IS NULL) AND (deleted_at IS NULL))"
+        }
+      ],
+      "checkConstraints": [
+        {
+          "name": "execution_logs_blocker_reason_check",
+          "definition": "CHECK (((blocker_reason IS NULL) OR ((char_length(btrim(blocker_reason)) >= 1) AND (char_length(btrim(blocker_reason)) <= 500))))"
+        },
+        {
+          "name": "execution_logs_break_chk",
+          "definition": "CHECK (((ended_at IS NULL) OR (break_minutes <= (floor((EXTRACT(epoch FROM (ended_at - started_at)) / (60)::numeric)))::integer)))"
+        },
+        {
+          "name": "execution_logs_break_minutes_check",
+          "definition": "CHECK (((break_minutes >= 0) AND (break_minutes <= 1440)))"
+        },
+        {
+          "name": "execution_logs_max_span_chk",
+          "definition": "CHECK (((ended_at IS NULL) OR ((ended_at - started_at) <= '24:00:00'::interval)))"
+        },
+        {
+          "name": "execution_logs_memo_check",
+          "definition": "CHECK ((char_length(memo) <= 2000))"
+        },
+        {
+          "name": "execution_logs_order_chk",
+          "definition": "CHECK (((ended_at IS NULL) OR (ended_at > started_at)))"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "execution_logs_task_idx",
+          "definition": "CREATE INDEX execution_logs_task_idx ON execution_logs USING btree (task_id, started_at) WHERE (deleted_at IS NULL)"
+        }
+      ],
+      "triggers": []
+    },
+    "task_completions": {
+      "description": "완료 이력. 완료 1회 = 1행, 완료 취소 = revoked_at. 활성 완료는 할 일당 최대 1",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "task_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "cycle",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "execution_log_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": null
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [
+        {
+          "name": "task_completions_execution_log_id_fkey",
+          "columns": "{execution_log_id}",
+          "references": {
+            "table": "execution_logs",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "task_completions_task_id_fkey",
+          "columns": "{task_id}",
+          "references": {
+            "table": "tasks",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "task_completions_task_cycle_uq",
+          "columns": "{task_id,cycle}"
+        }
+      ],
+      "uniqueIndexes": [
+        {
+          "name": "task_completions_one_active_uq",
+          "definition": "CREATE UNIQUE INDEX task_completions_one_active_uq ON task_completions USING btree (task_id) WHERE (revoked_at IS NULL)"
+        }
+      ],
+      "checkConstraints": [
+        {
+          "name": "task_completions_cycle_check",
+          "definition": "CHECK ((cycle >= 1))"
+        },
+        {
+          "name": "task_completions_idempotency_key_check",
+          "definition": "CHECK (((idempotency_key IS NULL) OR ((char_length(idempotency_key) >= 8) AND (char_length(idempotency_key) <= 100))))"
+        },
+        {
+          "name": "task_completions_revoke_order_chk",
+          "definition": "CHECK (((revoked_at IS NULL) OR (revoked_at >= completed_at)))"
+        }
+      ],
+      "indexes": [],
+      "triggers": [
+        "task_completions_consistency",
+        "task_completions_no_delete"
+      ]
+    },
+    "idempotency_keys": {
+      "description": "완료/완료 취소 요청의 멱등성 키와 저장된 응답",
+      "columns": [
+        {
+          "name": "scope",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "key",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "request_hash",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "status_code",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "response",
+          "type": "jsonb",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": "{scope,key}",
+      "foreignKeys": [],
+      "uniqueConstraints": [],
+      "uniqueIndexes": [],
+      "checkConstraints": [
+        {
+          "name": "idempotency_keys_key_check",
+          "definition": "CHECK (((char_length(key) >= 8) AND (char_length(key) <= 100)))"
+        },
+        {
+          "name": "idempotency_keys_scope_check",
+          "definition": "CHECK (((char_length(scope) >= 1) AND (char_length(scope) <= 100)))"
+        },
+        {
+          "name": "idempotency_keys_status_code_check",
+          "definition": "CHECK (((status_code >= 200) AND (status_code <= 599)))"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idempotency_keys_created_idx",
+          "definition": "CREATE INDEX idempotency_keys_created_idx ON idempotency_keys USING btree (created_at)"
+        }
+      ],
+      "triggers": []
+    },
+    "reviews": {
+      "description": "회고(See). 저장 시점 집계 snapshot 과 다음 계획(next_plan_id) 관계",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "plan_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "period_start",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "period_end",
+          "type": "date",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "snapshot_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "went_well",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "difficulties",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "improvement",
+          "type": "text",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "next_plan_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": "{id}",
+      "foreignKeys": [
+        {
+          "name": "reviews_next_plan_id_fkey",
+          "columns": "{next_plan_id}",
+          "references": {
+            "table": "plans",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "reviews_plan_id_fkey",
+          "columns": "{plan_id}",
+          "references": {
+            "table": "plans",
+            "columns": "{id}"
+          },
+          "onDelete": "RESTRICT"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "reviews_next_plan_uq",
+          "columns": "{next_plan_id}"
+        }
+      ],
+      "uniqueIndexes": [],
+      "checkConstraints": [
+        {
+          "name": "reviews_difficulties_check",
+          "definition": "CHECK (((char_length(btrim(difficulties)) >= 1) AND (char_length(btrim(difficulties)) <= 2000)))"
+        },
+        {
+          "name": "reviews_improvement_check",
+          "definition": "CHECK (((char_length(btrim(improvement)) >= 1) AND (char_length(btrim(improvement)) <= 1000)))"
+        },
+        {
+          "name": "reviews_next_plan_not_self_chk",
+          "definition": "CHECK (((next_plan_id IS NULL) OR (next_plan_id <> plan_id)))"
+        },
+        {
+          "name": "reviews_period_chk",
+          "definition": "CHECK ((period_end >= period_start))"
+        },
+        {
+          "name": "reviews_snapshot_object_chk",
+          "definition": "CHECK ((jsonb_typeof(snapshot) = 'object'::text))"
+        },
+        {
+          "name": "reviews_went_well_check",
+          "definition": "CHECK (((char_length(btrim(went_well)) >= 1) AND (char_length(btrim(went_well)) <= 2000)))"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "reviews_plan_idx",
+          "definition": "CREATE INDEX reviews_plan_idx ON reviews USING btree (plan_id, created_at DESC)"
+        }
+      ],
+      "triggers": []
+    }
+  }
+}

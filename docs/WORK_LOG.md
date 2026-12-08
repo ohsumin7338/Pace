@@ -1,0 +1,56 @@
+# 작업 기록
+
+AI 코딩 도구(Claude Code)로 개발한 과정입니다. 사용자 판단이 필요한 결정은 "승인 대기"로 남겼습니다.
+
+## STEP 0 — 환경 확인
+
+- 작업 폴더 `06_Plan_Do_See_Diary1/pace` 에서만 작업. 과제 1~5 폴더·저장소·배포본은 건드리지 않음.
+- Node 20+, npm 확인. Git 저장소 없음(초기화는 승인 후).
+- **CARD 1~5 공식 가이드 원본이 첨부되지 않음** → 지시문에 인용된 평가 ID 만 사용하고, 없는 ID 는 만들지 않음.
+
+## STEP 1~2 — 요구사항·DB 설계
+
+- `docs/REQUIREMENTS.md`, `docs/DATABASE_DESIGN.md`, `contracts/pds-schema-v2.json` 작성.
+- 핵심 결정
+  - 계획 이력: `plan_revisions` 에 전체 스냅샷, append-only 트리거, revision 1 영구 보존.
+  - 완료 중복 방지: Idempotency-Key 테이블 + 활성 완료 부분 UNIQUE + `SELECT … FOR UPDATE` + `completion_cycle` + 지연 제약 트리거.
+  - 실제 시간: DB 생성 컬럼(정수 분, 초 버림 후 휴식 차감).
+  - 시간: UTC 저장, 한국 날짜(KST) 기준 집계.
+  - 삭제: 할 일·실행 기록은 soft delete, FK 는 ON DELETE RESTRICT.
+
+## 로컬 DB 구성
+
+- 설치형 PostgreSQL 없이 `embedded-postgres` 바이너리를 사용.
+- 문제: 경로에 한글이 있어 `initdb` 가 "invalid byte sequence" 로 실패.
+  → 바이너리를 `%LOCALAPPDATA%\pace-pg` (ASCII 경로)로 복사해 직접 실행(`scripts/local-db.mjs`).
+- DB 분리: `pace_dev`(개발), `pace_test`(통합 테스트), `pace_e2e`(E2E). 초기화는 `_test`/`_e2e` + 로컬에서만 허용.
+
+## STEP 3~4 — 기능·UI 구현
+
+- Route Handlers + 서버 함수(`src/server/*`), Zod 검증, Drizzle(파라미터 바인딩).
+- 화면: 대시보드, 계획(원본 vs 현재), 할 일(리스트·칸반, 정렬 상태 표시), Do(타이머·직접 입력), See(차트·근거), 회고, 입력 가이드, 데이터 내보내기.
+- 차트 색상은 색각 이상 검증 스크립트로 확인(예상 #4E79D6 / 실제 #0F8A6A / 초과 #C2711E).
+
+## STEP 5 — 테스트 중 발견·수정한 버그
+
+| 발견 경로 | 문제 | 수정 |
+|---|---|---|
+| 통합 테스트 | 계획 수정 시 생략한 설명이 `""` 로 덮어써짐(수정 스키마의 `.default`) | 수정 스키마에서 기본값 제거, 태그·막힘 사유도 동일 처리 |
+| 통합 테스트 | 완료 일관성 지연 트리거가 `tasks` 테이블에서 `NEW.task_id` 를 참조해 커밋 실패 | 테이블별 분기로 수정 |
+| E2E | 계획 목록의 할 일 수가 모두 0/0 (상관 서브쿼리의 `id` 가 한정되지 않음) | `"plans"."id"` 로 한정, 회귀 테스트 추가 |
+| E2E 스크린샷 | 차트가 빈 영역으로 캡처됨(애니메이션 중 캡처) | 차트 애니메이션 끔, 숫자 셀 줄바꿈 방지 |
+| 빌드 | `usePathname` 이 Suspense 밖에 있어 빌드 실패 | 내비게이션을 Suspense 로 감쌈 |
+| 빌드 | Tailwind v4 에서 `@layer components` 클래스를 `@apply` 불가 | `@utility` 로 전환 |
+
+## 환경 이슈
+
+- C: 드라이브 여유 공간 부족(수십 MB)으로 Playwright 브라우저 다운로드·Turbopack 캐시 쓰기 실패.
+  → `.next`, Playwright 임시 프로필, npm 캐시 정리. Playwright 는 시스템 Chrome 사용, 개발 서버 파일시스템 캐시 끔.
+
+## 승인 대기
+
+- Git 초기화·커밋, GitHub 공개 푸시
+- Neon·Vercel 계정 로그인, 운영 DB 생성, 공개 배포
+- 실제 기록 입력(사용자 본인)
+- "AI와 내 판단 3줄" 작성(사용자 본인)
+- 공식 가이드 원본과 평가 ID 대조

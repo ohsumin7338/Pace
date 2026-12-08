@@ -1,0 +1,387 @@
+{
+  "format": "pace-export",
+  "schemaVersion": "2.0.0",
+  "schemaContract": "contracts/pds-schema-v2.json",
+  "exportedAt": "2026-12-08T16:32:06.620Z",
+  "timezone": {
+    "storage": "UTC (timestamptz)",
+    "display": "Asia/Seoul",
+    "dateColumns": "date (Asia/Seoul calendar day)"
+  },
+  "units": {
+    "estimated_minutes": "minute (integer)",
+    "actual_minutes": "minute (integer, floor((ended_at-started_at)/60s) - break_minutes)"
+  },
+  "notes": [
+    "deleted_at 이 있는 할 일·실행 기록은 삭제(soft delete)된 기록이며 is_deleted=true 로 구분됩니다. 회고 집계에서는 제외됩니다.",
+    "plan_revisions.revision = 1 은 최초 계획입니다.",
+    "reviews.snapshot 은 회고 저장 시점의 집계이며 현재 실시간 집계와 다를 수 있습니다.",
+    "reviews.next_plan_id 는 회고 개선점이 반영된 다음 계획입니다."
+  ],
+  "counts": {
+    "plans": 2,
+    "plan_revisions": 4,
+    "tasks": 6,
+    "tasks_deleted": 2,
+    "tags": 3,
+    "task_tags": 4,
+    "execution_logs": 3,
+    "execution_logs_deleted": 0,
+    "task_completions": 2,
+    "reviews": 1
+  },
+  "data": {
+    "plans": [
+      {
+        "id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] 알고리즘 스터디 (확장)",
+        "description": "테스트 환경 데이터",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-31",
+        "priority": "high",
+        "success_criteria": "문제 20개 풀이",
+        "estimated_minutes": 900,
+        "status": "active",
+        "current_revision": 3,
+        "carried_improvement": null,
+        "created_at": "2026-12-08T16:27:21.420Z",
+        "updated_at": "2026-12-08T16:27:45.724Z"
+      },
+      {
+        "id": "ec099ce1-a48d-4ec8-9d4d-6881f6f2ec4b",
+        "title": "[E2E] 다음 스터디",
+        "description": "이전 회고 개선점: [E2E] 막히면 20분 안에 풀이 참고",
+        "start_date": "2026-12-09",
+        "end_date": "2026-12-22",
+        "priority": "medium",
+        "success_criteria": "막힘 20분 규칙 지키기",
+        "estimated_minutes": 600,
+        "status": "active",
+        "current_revision": 1,
+        "carried_improvement": "[E2E] 막히면 20분 안에 풀이 참고",
+        "created_at": "2026-12-08T16:31:35.772Z",
+        "updated_at": "2026-12-08T16:31:35.772Z"
+      }
+    ],
+    "plan_revisions": [
+      {
+        "id": "025e5237-abad-446a-b531-6286f9cdb4d9",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "revision": 1,
+        "is_original": true,
+        "title": "[E2E] 알고리즘 스터디",
+        "description": "테스트 환경 데이터",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-31",
+        "priority": "high",
+        "success_criteria": "문제 20개 풀이",
+        "estimated_minutes": 600,
+        "status": "active",
+        "changed_fields": [],
+        "change_note": null,
+        "created_at": "2026-12-08T16:27:21.420Z"
+      },
+      {
+        "id": "7b4b896a-0bd7-48c0-8858-d088944f6554",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "revision": 2,
+        "is_original": false,
+        "title": "[E2E] 알고리즘 스터디",
+        "description": "테스트 환경 데이터",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-31",
+        "priority": "high",
+        "success_criteria": "문제 20개 풀이",
+        "estimated_minutes": 900,
+        "status": "active",
+        "changed_fields": [
+          "estimatedMinutes"
+        ],
+        "change_note": null,
+        "created_at": "2026-12-08T16:27:42.970Z"
+      },
+      {
+        "id": "d74dbc4c-6c8f-4cca-82c4-673f23fbe7c8",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "revision": 3,
+        "is_original": false,
+        "title": "[E2E] 알고리즘 스터디 (확장)",
+        "description": "테스트 환경 데이터",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-31",
+        "priority": "high",
+        "success_criteria": "문제 20개 풀이",
+        "estimated_minutes": 900,
+        "status": "active",
+        "changed_fields": [
+          "title"
+        ],
+        "change_note": null,
+        "created_at": "2026-12-08T16:27:45.724Z"
+      },
+      {
+        "id": "8b277c48-4a07-494c-8332-69a6ee5cd9de",
+        "plan_id": "ec099ce1-a48d-4ec8-9d4d-6881f6f2ec4b",
+        "revision": 1,
+        "is_original": true,
+        "title": "[E2E] 다음 스터디",
+        "description": "이전 회고 개선점: [E2E] 막히면 20분 안에 풀이 참고",
+        "start_date": "2026-12-09",
+        "end_date": "2026-12-22",
+        "priority": "medium",
+        "success_criteria": "막힘 20분 규칙 지키기",
+        "estimated_minutes": 600,
+        "status": "active",
+        "changed_fields": [],
+        "change_note": "회고 개선점 반영으로 생성",
+        "created_at": "2026-12-08T16:31:35.772Z"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] DP 문제 풀이",
+        "description": "knapsack 복습",
+        "due_date": "2026-12-05",
+        "priority": "high",
+        "estimated_minutes": 45,
+        "status": "done",
+        "completion_cycle": 2,
+        "version": 5,
+        "completed_at": "2026-12-08T16:28:59.935Z",
+        "created_at": "2026-12-08T16:27:58.612Z",
+        "updated_at": "2026-12-08T16:28:59.935Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "c6faf0fd-a28f-4c7e-8757-6a1228010bf6",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] 그래프 탐색",
+        "description": "",
+        "due_date": "2026-12-20",
+        "priority": "medium",
+        "estimated_minutes": 60,
+        "status": "in_progress",
+        "completion_cycle": 0,
+        "version": 2,
+        "completed_at": null,
+        "created_at": "2026-12-08T16:28:06.263Z",
+        "updated_at": "2026-12-08T16:29:11.315Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "342d8b0e-eeb0-4219-abbf-596a82a751ee",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] 영어 단어",
+        "description": "",
+        "due_date": "2027-01-10",
+        "priority": "low",
+        "estimated_minutes": 20,
+        "status": "todo",
+        "completion_cycle": 0,
+        "version": 1,
+        "completed_at": null,
+        "created_at": "2026-12-08T16:28:06.700Z",
+        "updated_at": "2026-12-08T16:28:06.700Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "5801d05d-e821-46e1-9e14-eae7442fce83",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] 정리 노트",
+        "description": "",
+        "due_date": null,
+        "priority": "medium",
+        "estimated_minutes": 60,
+        "status": "todo",
+        "completion_cycle": 0,
+        "version": 1,
+        "completed_at": null,
+        "created_at": "2026-12-08T16:28:06.829Z",
+        "updated_at": "2026-12-08T16:28:06.829Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "062b78e3-3d3c-48fc-b97d-4e55eaae45e0",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "[E2E] 삭제할 일",
+        "description": "",
+        "due_date": "2026-12-01",
+        "priority": "medium",
+        "estimated_minutes": 500,
+        "status": "todo",
+        "completion_cycle": 0,
+        "version": 2,
+        "completed_at": null,
+        "created_at": "2026-12-08T16:28:06.927Z",
+        "updated_at": "2026-12-08T16:28:18.566Z",
+        "deleted_at": "2026-12-08T16:28:18.566Z",
+        "is_deleted": true
+      },
+      {
+        "id": "2ef543d0-2d4e-4822-8cd9-33e33e2e59bb",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "title": "<img src=x onerror=\"window.__xss=1\"><script>window.__xss=2</script>",
+        "description": "<img src=x onerror=\"window.__xss=1\"><script>window.__xss=2</script>",
+        "due_date": null,
+        "priority": "low",
+        "estimated_minutes": 1,
+        "status": "todo",
+        "completion_cycle": 0,
+        "version": 2,
+        "completed_at": null,
+        "created_at": "2026-12-08T16:31:45.196Z",
+        "updated_at": "2026-12-08T16:31:54.211Z",
+        "deleted_at": "2026-12-08T16:31:54.211Z",
+        "is_deleted": true
+      }
+    ],
+    "tags": [
+      {
+        "id": "4f0e4f4e-789a-4ac1-9788-23113acd946d",
+        "name": "<b>x</b>",
+        "created_at": "2026-12-08T16:31:45.196Z"
+      },
+      {
+        "id": "adf123ba-0a4a-4637-9250-97b67816690f",
+        "name": "복습",
+        "created_at": "2026-12-08T16:27:58.612Z"
+      },
+      {
+        "id": "4b1203dc-fe5b-4d90-8d49-bd47b423d2be",
+        "name": "코딩",
+        "created_at": "2026-12-08T16:27:58.612Z"
+      }
+    ],
+    "task_tags": [
+      {
+        "task_id": "2ef543d0-2d4e-4822-8cd9-33e33e2e59bb",
+        "tag_id": "4f0e4f4e-789a-4ac1-9788-23113acd946d"
+      },
+      {
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "tag_id": "4b1203dc-fe5b-4d90-8d49-bd47b423d2be"
+      },
+      {
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "tag_id": "adf123ba-0a4a-4637-9250-97b67816690f"
+      },
+      {
+        "task_id": "c6faf0fd-a28f-4c7e-8757-6a1228010bf6",
+        "tag_id": "4b1203dc-fe5b-4d90-8d49-bd47b423d2be"
+      }
+    ],
+    "execution_logs": [
+      {
+        "id": "cdff2c6c-1bda-4492-a210-d83605c89afd",
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "started_at": "2026-12-07T00:00:00.000Z",
+        "ended_at": "2026-12-07T00:40:00.000Z",
+        "break_minutes": 0,
+        "actual_minutes": 40,
+        "blocker_reason": "점화식 이해 부족",
+        "memo": "",
+        "created_at": "2026-12-08T16:29:12.797Z",
+        "updated_at": "2026-12-08T16:29:12.797Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "6c967528-8929-4f9f-b1b5-0972f464e9ac",
+        "task_id": "c6faf0fd-a28f-4c7e-8757-6a1228010bf6",
+        "started_at": "2026-12-08T01:00:00.000Z",
+        "ended_at": "2026-12-08T02:25:00.000Z",
+        "break_minutes": 5,
+        "actual_minutes": 80,
+        "blocker_reason": "BFS 방문 처리 실수",
+        "memo": "[E2E] 테스트 기록",
+        "created_at": "2026-12-08T16:29:11.315Z",
+        "updated_at": "2026-12-08T16:29:11.315Z",
+        "deleted_at": null,
+        "is_deleted": false
+      },
+      {
+        "id": "b787fc91-23b6-4277-a7b2-0671dfebb971",
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "started_at": "2026-12-09T11:00:00.000Z",
+        "ended_at": "2026-12-09T11:30:00.000Z",
+        "break_minutes": 0,
+        "actual_minutes": 30,
+        "blocker_reason": "점화식 이해 부족",
+        "memo": "",
+        "created_at": "2026-12-08T16:29:12.677Z",
+        "updated_at": "2026-12-08T16:29:12.677Z",
+        "deleted_at": null,
+        "is_deleted": false
+      }
+    ],
+    "task_completions": [
+      {
+        "id": "0f2bf089-51b7-40eb-b8fe-94e61b3f7bbd",
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "cycle": 1,
+        "completed_at": "2026-12-08T16:28:44.462Z",
+        "revoked_at": "2026-12-08T16:28:56.090Z",
+        "is_active": false,
+        "execution_log_id": null
+      },
+      {
+        "id": "1de160ce-f82f-4ff4-b8a8-7ff3683db647",
+        "task_id": "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+        "cycle": 2,
+        "completed_at": "2026-12-08T16:28:59.935Z",
+        "revoked_at": null,
+        "is_active": true,
+        "execution_log_id": null
+      }
+    ],
+    "reviews": [
+      {
+        "id": "f342b171-454e-4223-bb39-c1ef84a6302a",
+        "plan_id": "51545efa-d5a8-421c-940f-949545148eed",
+        "period_start": "2026-12-01",
+        "period_end": "2026-12-31",
+        "snapshot": {
+          "scope": {
+            "to": null,
+            "from": null,
+            "planId": "51545efa-d5a8-421c-940f-949545148eed",
+            "planTitle": "[E2E] 알고리즘 스터디 (확장)",
+            "description": "계획: [E2E] 알고리즘 스터디 (확장) · 삭제된 할 일 제외 · 기간: 전체 (마감일과 무관하게 모든 할 일) · 지연 기준일: 2026. 12. 09. (한국 시간, 오늘 마감은 지연 아님)"
+          },
+          "today": "2026-12-09",
+          "metrics": {
+            "diffMinutes": -35,
+            "blockedCount": 2,
+            "delayedCount": 0,
+            "plannedCount": 4,
+            "actualMinutes": 150,
+            "completedCount": 1,
+            "completionRate": 25,
+            "estimatedMinutes": 185
+          },
+          "taskIds": [
+            "a9718092-9cb9-4e20-8a53-49b2ce936bf0",
+            "c6faf0fd-a28f-4c7e-8757-6a1228010bf6",
+            "342d8b0e-eeb0-4219-abbf-596a82a751ee",
+            "5801d05d-e821-46e1-9e14-eae7442fce83"
+          ],
+          "computedAt": "2026-12-08T16:31:17.709Z",
+          "schemaVersion": "2.0.0"
+        },
+        "snapshot_at": "2026-12-08T16:31:17.709Z",
+        "went_well": "[E2E] 매일 기록",
+        "difficulties": "[E2E] 그래프 문제에서 막힘",
+        "improvement": "[E2E] 막히면 20분 안에 풀이 참고",
+        "next_plan_id": "ec099ce1-a48d-4ec8-9d4d-6881f6f2ec4b",
+        "created_at": "2026-12-08T16:31:17.681Z",
+        "updated_at": "2026-12-08T16:31:35.772Z"
+      }
+    ]
+  }
+}

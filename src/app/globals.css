@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+@theme {
+  --color-primary: #275c4d;
+  --color-primary-dark: #1f463b;
+  --color-accent: #cde79a;
+  --color-bg: #f7f8f4;
+  --color-surface: #ffffff;
+  --color-ink: #202823;
+  --color-muted: #6a746d;
+  --color-line: #e0e5de;
+  --color-success: #25816d;
+  --color-warning: #b7791f;
+  --color-danger: #b85c50;
+  --color-primary-soft: #e8f0ec;
+  --color-warning-soft: #fbf3e4;
+  --color-danger-soft: #f8ebe9;
+
+  --font-sans: var(--font-inter), "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Malgun Gothic", "맑은 고딕", "Noto Sans KR", system-ui, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 키보드 포커스는 항상 보이게 */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@utility card {
+  @apply rounded-xl border border-line bg-surface;
+}
+@utility btn {
+  @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-primary text-white hover:bg-primary-dark;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-surface text-ink hover:bg-bg;
+}
+@utility btn-ghost {
+  @apply btn text-muted hover:bg-bg hover:text-ink;
+}
+@utility btn-danger {
+  @apply btn border border-danger/30 bg-surface text-danger hover:bg-danger-soft;
+}
+@utility btn-sm {
+  @apply h-8 px-2.5 text-[13px];
+}
+@utility field-label {
+  @apply mb-1.5 block text-[13px] font-medium text-ink;
+}
+@utility field-hint {
+  @apply mt-1 text-xs text-muted;
+}
+@utility input {
+  @apply h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:bg-bg;
+}
+@utility textarea {
+  @apply input h-auto min-h-[84px] py-2 leading-relaxed;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium;
+}
+@utility page-title {
+  @apply text-[22px] font-bold tracking-tight text-ink;
+}
+@utility section-title {
+  @apply text-[15px] font-semibold text-ink;
+}
+@utility table-base {
+  @apply w-full text-left text-sm;
+  & th {
+    @apply border-b border-line px-3 py-2.5 text-xs font-medium whitespace-nowrap text-muted;
+  }
+  & td {
+    @apply border-b border-line/70 px-3 py-2.5 align-top;
+  }
+  & td.num {
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,55 @@
+# 평가 기준 대응표
+
+> CARD 1~5 공식 가이드 원본이 첨부되지 않아 **작업 지시문에 인용된 ID 만** 적었습니다(근거: [REQUIREMENTS.md](REQUIREMENTS.md) §2). 공식 문구와 대조 후 수정해야 합니다.
+>
+> 결과 표기
+> - PASS: 자동 테스트로 확인(로컬 테스트 DB, 테스트 데이터)
+> - NOT_RUN: 아직 확인할 수 없음(배포·실제 데이터·사용자 작성 필요)
+> - FAIL: 실패
+>
+> 증거 이미지 `docs/evidence/test-env/` 는 **테스트 데이터 화면**입니다.
+
+| ID | 기능 | 주요 파일 | 테스트 | 결과 | 증거 |
+|---|---|---|---|---|---|
+| C01 | 로그인 없는 공개 접근 | 인증 코드 없음 | 배포 후 시크릿 창 확인 | NOT_RUN (배포 승인 대기) | — |
+| C04~C07 | 계획 기간·우선순위·성공 기준·예상 시간 저장 | `src/server/plans.ts`, `migrations/0001_init.sql` | `plans.test.ts` C04~C07, E2E C04~C08 | PASS | `02-plan-original-vs-current.png` |
+| C08 | 수정 2회 후 최초 계획 보존 | `plan_revisions` + 트리거, `src/app/plans/[id]/page.tsx` | `plans.test.ts` C08 ×2, E2E | PASS | `02-plan-original-vs-current.png` |
+| C09~C17 | 할 일 생성·수정·완료·취소·삭제·마감일·우선순위·태그·예상 시간 | `src/server/tasks.ts`, `src/app/tasks/**` | `tasks.test.ts`, E2E C09~C20 | PASS | `03-tasks-sorted.png`, `04-tasks-kanban.png` |
+| C18 | 검색 | `listTasks` (SQL ILIKE, 이스케이프) | `tasks.test.ts` C18 | PASS | `03-tasks-sorted.png` |
+| C19 | 필터 | `listTasks` | `tasks.test.ts` C19 | PASS | `03-tasks-sorted.png` |
+| C20 | 표시 기준 정렬·동점 안정 | `listTasks` (보조 정렬 created_at, id), 정렬 상태 표시 | `tasks.test.ts` C20, E2E 새로고침 비교 | PASS | `03-tasks-sorted.png` |
+| C21 | 중복 완료 → 기록 1건 | `src/server/completion.ts`, 부분 UNIQUE, `idempotency_keys` | `completion.test.ts` 동시 ×10 (같은 키/다른 키), E2E 연속 클릭 | PASS | `05-duplicate-complete-one-record.png` |
+| C22 | 완료 수 정확히 +1 | 같음 + `stats.ts` | `stats.test.ts` "완료 수는 정확히 1 증가", E2E | PASS | `05-duplicate-complete-one-record.png` |
+| C23~C26 | 시작·종료·실제 시간·막힘 사유 저장 | `src/server/logs.ts`, 생성 컬럼 `actual_minutes` | `logs.test.ts` C23~C26, E2E | PASS | `06-execution-log.png` |
+| C27 | 원래 계획 값 유지 | 실행 기록은 다른 테이블만 변경 | `logs.test.ts` C27, E2E | PASS | `06-execution-log.png` |
+| C28~C32 | 집계 규칙 (계획·완료·지연·막힘·시간, 데이터 없음 0) | `src/lib/aggregate.ts`, `src/server/stats.ts` | `aggregate.test.ts`, `stats.test.ts` | PASS | `07-see-dashboard.png` |
+| C83 | 집계 값 클릭 → 정확한 근거 | `/see/evidence/[metric]`, `getEvidence` | `stats.test.ts` C83 (모든 지표), E2E | PASS | `08-evidence-actual.png`, `09-evidence-blocked.png` |
+| C33 | 개선점 → 다음 계획 DB 연결 | `reviews.next_plan_id`, `createPlan(fromReviewId)` | `stats.test.ts` 회고 연결, E2E C33 | PASS | `10-review-next-plan.png` |
+| C34 | 서버 DB 저장 | PostgreSQL + Route Handlers | 전체 통합 테스트, `export.test.ts` health | PASS (로컬 DB) — 배포 DB 는 NOT_RUN | — |
+| C35 | 새로고침·새 브라우저 동일 | 서버 렌더링, UTC 저장 + KST 표시 | E2E C35 (새 브라우저 컨텍스트) | PASS (로컬) — 배포본 NOT_RUN | — |
+| C36 | 전체 데이터 JSON 1개 + 원본 비교 | `src/server/export.ts`, `/api/export` | `export.test.ts` C36, E2E C36 | PASS | `export-sample.json` (테스트 데이터) |
+| C57 | 스크립트 문자열을 텍스트로 표시 | React 텍스트 렌더링, `react/no-danger` 오류 규칙 | `export.test.ts` C57, E2E C57 | PASS | `11-xss-rendered-as-text.png` |
+| C58 | 비밀값 원문 없음 | `.gitignore`, 서버 전용 환경변수, `scripts/check-secrets.mjs` | `npm run check:secrets` | 작업 파일 130개 + 빌드 브라우저 파일 124개: PASS (비밀값 없음) / Git 이력·배포본: NOT_RUN | — |
+| C59 | 짧은 확인 방법 4줄 | README 의 초안 | — | 초안만 작성 — 배포 URL 확정 후 완성 | `README.md` |
+| C60 | AI와 내 판단 3줄 | — | — | NOT_RUN — **학생 본인이 작성** (AI 가 지어내지 않음) | — |
+| C78 | 실제 계획 1개 이상 | `/guide` | — | NOT_RUN — 사용자 입력 대기 | — |
+| C79 | 실제 할 일 5개 이상 | `/guide` | — | NOT_RUN — 사용자 입력 대기 | — |
+| C80 | 실행 기록 3개 이상 | `/guide` | — | NOT_RUN — 사용자 입력 대기 | — |
+| C81 | 실제 데이터 기반 비영 집계 | `/see` | — | NOT_RUN — 사용자 입력 대기 | — |
+| C82 | 첫 화면 공식 공개 안내 | `src/components/PublicNotice.tsx` | E2E C82 (문구 정확히 일치) | PASS | `01-dashboard-empty.png` |
+
+## 최근 실행 결과
+
+2026-12-09, Windows 11, 로컬 PostgreSQL 19 (테스트 DB)
+
+| 명령 | 결과 |
+|---|---|
+| `npm run typecheck` | 오류 0 |
+| `npm run lint` | 오류 0, 경고 0 |
+| `npx vitest run` | 11 파일, 60/60 통과 |
+| `npx playwright test` | 12/12 통과 (시스템 Chrome) |
+| `npm run contract:check` | contract matches database |
+| `npm run build` | 성공 |
+| `npm run check:secrets` | 소스 130 + 빌드 브라우저 파일 124, 비밀값 없음 (Git 저장소 없음 → Git 대상 목록 대신 폴더 탐색) |
+
+참고: E2E 서버 로그의 hydration 경고는 Playwright 스크린샷이 커서를 숨기려고 넣는 `caret-color` 스타일 때문이며 앱 코드 문제가 아닙니다.
