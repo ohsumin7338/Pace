@@ -8,11 +8,35 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import pg from "pg";
+import { config } from "dotenv";
+
+function loadOrCreatePassword() {
+  const local = config({ path: ".env.local", quiet: true, processEnv: {} }).parsed?.DATABASE_URL;
+  if (local) {
+    const u = new URL(local);
+    if (u.hostname === "127.0.0.1" && u.password) return decodeURIComponent(u.password);
+  }
+  if (fs.existsSync(path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), "pace-pg", "data", "PG_VERSION"))) {
+    throw new Error(".env.local 에 로컬 DATABASE_URL 이 없습니다. 기존 로컬 DB 의 접속 주소를 .env.local 에 넣어 주세요.");
+  }
+  const pw = crypto.randomBytes(18).toString("base64url");
+  const url = (db) => `postgres://pace:${pw}@127.0.0.1:${process.env.LOCAL_PG_PORT ?? 54329}/${db}`;
+  for (const [file, db] of [[".env.local", "pace_dev"], [".env.test", "pace_test"]]) {
+    if (fs.existsSync(file)) throw new Error(`${file} 이 이미 있어 덮어쓰지 않습니다. DATABASE_URL 을 확인하세요.`);
+    fs.writeFileSync(file, `DATABASE_URL=${url(db)}
+`);
+  }
+  console.log("created .env.local and .env.test with a random local password");
+  return pw;
+}
 
 const PORT = Number(process.env.LOCAL_PG_PORT ?? 54329);
 const USER = "pace";
-const PASSWORD = "REDACTED_LOCAL_PW"; // 로컬 전용 비밀번호 (외부 노출 없음)
+// 비밀번호는 코드에 두지 않습니다. Git 에서 제외된 .env.local 의 DATABASE_URL 에서 읽고,
+// 처음 실행이라 없으면 무작위로 만들어 .env.local(pace_dev)·.env.test(pace_test)에 저장합니다.
+const PASSWORD = loadOrCreatePassword();
 const DATABASES = ["pace_dev", "pace_test", "pace_e2e"];
 
 const root = path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), "pace-pg");

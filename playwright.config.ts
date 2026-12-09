@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { e2eDatabaseUrl } from "./tests/support/e2e-db";
 
 // E2E 는 운영·개발 DB 와 분리된 로컬 pace_e2e DB 를 사용합니다 (global-setup 에서 초기화).
-const E2E_DB = "postgres://pace:REDACTED_LOCAL_PW@127.0.0.1:54329/pace_e2e";
+const E2E_DB = e2eDatabaseUrl();
 const PORT = 3200;
 
 export default defineConfig({

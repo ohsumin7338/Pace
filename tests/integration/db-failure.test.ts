@@ -12,7 +12,11 @@ describe("database unavailable", () => {
     await g.__pacePool?.end().catch(() => {});
     g.__pacePool = undefined;
     g.__paceDb = undefined;
-    process.env.DATABASE_URL = "postgres://pace:wrong-secret-pw@127.0.0.1:1/pace_test";
+    // 일부러 틀린 가짜 비밀번호 + 열려 있지 않은 포트 1 → 접속 실패를 재현 (실제 비밀값 아님)
+    const fake = new URL("postgres://127.0.0.1:1/pace_test");
+    fake.username = "pace";
+    fake.password = "wrong-secret-pw";
+    process.env.DATABASE_URL = fake.toString();
     const h = await call(healthRoute.GET);
     expect(h.status).toBe(503);
     expect(h.json.error.code).toBe("DB_UNAVAILABLE");

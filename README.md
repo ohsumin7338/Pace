@@ -29,7 +29,7 @@ Next.js 16 (App Router, Route Handlers) · TypeScript · Tailwind CSS 4 · Lucid
 npm install
 ```
 
-`.env.example` 을 `.env.local` 로 복사하고 `DATABASE_URL` 을 채웁니다. 로컬 DB 를 쓰면 `npm run db:local` 이 `127.0.0.1:54329` 에 `pace_dev`, `pace_test`, `pace_e2e` 를 만듭니다(이 터미널은 계속 켜 둡니다).
+`npm run db:local` 은 `127.0.0.1:54329` 에 로컬 PostgreSQL 과 `pace_dev`, `pace_test`, `pace_e2e` 를 만듭니다(이 터미널은 계속 켜 둡니다). 처음 실행하면 무작위 비밀번호로 `.env.local`, `.env.test` 를 만들며, 두 파일은 Git 에 올라가지 않습니다. 다른 DB 를 쓰려면 `.env.example` 을 `.env.local` 로 복사해 `DATABASE_URL` 을 채웁니다.
 
 ```powershell
 npm run db:local
@@ -91,9 +91,14 @@ npm run contract:check
 - DB 연결에 실패하면 가짜 데이터 대신 오류와 다시 시도 버튼을 보여 줍니다.
 - 로그인·접근 제어는 과제 7 범위입니다.
 
-## 제출용 짧은 확인 방법 4줄 (초안 — 배포 후 URL 채우기)
+## 링크
 
-1. 결과물 `<배포 URL>` 을 새 시크릿 창에서 열면 로그인 없이 첫 화면에 공개 안내 문구가 보입니다.
+- 서비스: https://pace-silk-xi.vercel.app
+- 소스: https://github.com/ohsumin7338/Pace
+
+## 제출용 짧은 확인 방법 4줄
+
+1. https://pace-silk-xi.vercel.app 을 새 시크릿 창에서 열면 로그인 없이 첫 화면에 공개 안내 문구가 보입니다.
 2. 계획 상세에서 "최초 계획 vs 현재 계획"으로 수정 전 원본이 보존된 것을 확인합니다.
 3. See 화면의 집계 숫자를 누르면 그 값을 만든 할 일·실행 기록만 나오고 합계가 같습니다.
 4. 데이터 화면에서 JSON 을 내려받아 화면의 ID·날짜·값과 비교합니다.

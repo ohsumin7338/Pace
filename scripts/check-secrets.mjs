@@ -5,14 +5,15 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 
 const patterns = [
-  ["postgres connection string with password", /postgres(?:ql)?:\/\/[^\s:"'`]+:[^\s@"'`]{6,}@(?!127\.0\.0\.1|localhost)/i],
+  // 로컬 주소도 예외 없음. 문서용 자리표시자(USER:PASSWORD)만 허용
+  ["postgres connection string with password", /postgres(?:ql)?:\/\/(?!USER:PASSWORD@)[^\s:"'`]+:[^\s@"'`]{6,}@/i],
   ["neon host", /\.neon\.tech/i],
   ["NEXT_PUBLIC database var", /NEXT_PUBLIC_[A-Z_]*(DATABASE|DB_|PG|SECRET|PASSWORD)/],
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ["generic api key", /(api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/i],
 ];
 const env = {};
-for (const f of [".env", ".env.local", ".env.production", ".env.production.local"]) {
+for (const f of [".env", ".env.local", ".env.test", ".env.production", ".env.production.local"]) {
   if (!fs.existsSync(f)) continue;
   for (const line of fs.readFileSync(f, "utf8").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+)\s*$/);
@@ -21,6 +22,13 @@ for (const f of [".env", ".env.local", ".env.production", ".env.production.local
 }
 // 실제 .env 값(원문)이 다른 파일에 그대로 들어가 있는지도 검사 (로컬 전용 테스트 비밀번호 포함)
 const literalSecrets = Object.entries(env).map(([k, v]) => [`value of ${k}`, v]);
+// 접속 주소 안의 비밀번호만 따로 꺼내 검사 (주소 전체가 아니라 비밀번호만 코드에 들어간 경우까지 잡음)
+for (const [k, v] of Object.entries(env)) {
+  try {
+    const pw = decodeURIComponent(new URL(v).password);
+    if (pw.length >= 6) literalSecrets.push([`password in ${k}`, pw]);
+  } catch {}
+}
 
 let files = [];
 try {
@@ -49,10 +57,17 @@ for (const f of [...files, ...built]) {
     continue;
   }
   for (const [name, re] of patterns) if (re.test(text)) findings.push([f, name]);
-  for (const [name, v] of literalSecrets) {
-    const isLocalOnly = v.includes("@127.0.0.1:") || v.includes("@localhost:");
-    if (text.includes(v) && !(isLocalOnly && !f.startsWith(".next"))) findings.push([f, name]);
-  }
+  for (const [name, v] of literalSecrets) if (text.includes(v)) findings.push([f, name]);
+}
+// --history: Git 이력 전체(모든 커밋의 변경 내용)도 같은 기준으로 검사
+if (process.argv.includes("--history")) {
+  let log = "";
+  try {
+    log = execSync("git log -p --all --no-color", { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
+  } catch {}
+  for (const [name, re] of patterns) if (re.test(log)) findings.push(["git history", name]);
+  for (const [name, v] of literalSecrets) if (log.includes(v)) findings.push(["git history", name]);
+  files.push("(git history)");
 }
 const trackedEnv = files.filter((f) => /(^|\/)\.env(\.|$)/.test(f) && !f.endsWith(".env.example"));
 for (const f of trackedEnv) findings.push([f, "env file would be committed"]);

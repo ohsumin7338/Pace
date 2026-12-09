@@ -1,6 +1,6 @@
 # 배포 가이드 (Neon + Vercel)
 
-> 이 문서의 단계는 **아직 실행하지 않았습니다.** 계정 로그인·공개 저장소 푸시·공개 배포는 사용자 승인이 필요합니다.
+> 2026-12-09 사용자 승인 후 이 절차로 배포했습니다: GitHub `ohsumin7338/Pace`(공개), Vercel 프로젝트 `pace`, Neon `pace-prod`(Washington iad1, Free), 운영 주소 https://pace-silk-xi.vercel.app
 > 기존 SKT ALEPH 과제 1~5 의 저장소·Vercel 프로젝트·DB 는 사용하지 말고, PACE 전용으로 새로 만드세요.
 
 ## 0. 사전 확인 (로컬)
@@ -61,7 +61,7 @@ Neon 연동 기본 역할은 DB 소유자입니다. 운영 안정화 후 [DATABA
 
 ## 3. 배포 후 확인
 
-1. `https://<배포 주소>/api/health` → `{"ok":true,"db":"connected",…}`
+1. `https://pace-silk-xi.vercel.app/api/health` → `{"ok":true,"db":"connected",…}`
 2. **새 시크릿 창**에서 결과물 URL 과 GitHub 소스 URL 이 로그인 없이 열리는지 확인(C01).
 3. 첫 화면에 공식 공개 안내 문구가 보이는지 확인(C82).
 4. 개발자 도구 → Sources/Network 에서 `DATABASE_URL`, `postgres://`, 비밀번호가 보이지 않는지 확인(C58).

@@ -1,6 +1,7 @@
 // @ts-ignore — plain ESM script
 import { migrate } from "../../scripts/migrate.mjs";
+import { e2eDatabaseUrl } from "../support/e2e-db";
 
 export default async function setup() {
-  await migrate("postgres://pace:REDACTED_LOCAL_PW@127.0.0.1:54329/pace_e2e", { reset: true, log: () => {} });
+  await migrate(e2eDatabaseUrl(), { reset: true, log: () => {} });
 }

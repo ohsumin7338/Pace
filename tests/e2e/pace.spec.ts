@@ -1,5 +1,6 @@
 // 실제 화면 조작 E2E (테스트 전용 DB: pace_e2e). 증거 스크린샷은 docs/evidence/test-env/ 에 저장 — 테스트 데이터 화면입니다.
 import { expect, test, type Page } from "@playwright/test";
+import { e2eDatabasePassword } from "../support/e2e-db";
 import fs from "node:fs";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `docs/evidence/test-env/${name}.png`, fullPage: true });
@@ -247,7 +248,8 @@ test("C36: 전체 데이터를 JSON 파일 하나로 내려받고 원본과 비�
   const plans = (await (await page.request.get("/api/plans")).json()).items;
   expect(data.data.plans).toHaveLength(plans.length);
   expect(data.data.tasks.filter((t: { is_deleted: boolean }) => t.is_deleted).length).toBeGreaterThanOrEqual(1);
-  expect(text).not.toMatch(/postgres:\/\/|DATABASE_URL|REDACTED_LOCAL_PW/);
+  expect(text).not.toMatch(/postgres:\/\/|DATABASE_URL/);
+  expect(text).not.toContain(e2eDatabasePassword());
   fs.mkdirSync("docs/evidence/test-env", { recursive: true });
   fs.writeFileSync("docs/evidence/test-env/export-sample.json", text);
 });

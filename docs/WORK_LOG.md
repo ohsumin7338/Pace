@@ -47,10 +47,21 @@ AI 코딩 도구(Claude Code)로 개발한 과정입니다. 사용자 판단이 
 - C: 드라이브 여유 공간 부족(수십 MB)으로 Playwright 브라우저 다운로드·Turbopack 캐시 쓰기 실패.
   → `.next`, Playwright 임시 프로필, npm 캐시 정리. Playwright 는 시스템 Chrome 사용, 개발 서버 파일시스템 캐시 끔.
 
+## STEP 6 — 배포 (2026-12-09, 사용자 승인)
+
+- GitHub: 사용자가 공개 저장소 `ohsumin7338/Pace` 생성. 첫 푸시가 GitHub 이메일 비공개 보호로 거부됨 → 이 저장소만 GitHub noreply 주소로 작성자 변경 후 푸시.
+- Vercel: 사용자가 로그인·가져오기, Neon 약관 동의·본인 인증. Neon `pace-prod`(Free, iad1, Better Auth 끔)를 Production 환경에만 연결.
+- 운영 DB 마이그레이션은 Vercel production 빌드에서만 실행(`scripts/build-migrate.mjs`) → 접속 문자열을 사람이 다루지 않음.
+
+| 발견 경로 | 문제 | 수정 |
+|---|---|---|
+| Vercel 빌드 | `build-migrate.mjs` 도 이름이 `migrate.mjs` 로 끝나, import 할 때 migrate CLI 분기가 실행되어 빌드 중단 | 파일 이름 전체 비교 |
+| 빌드 로그 | 프리렌더 중단 신호를 API 핸들러가 오류로 기록 | `unstable_rethrow` 로 재전달 |
+| 배포 후 `git log -p` 검사 | 로컬 전용 DB 비밀번호가 코드 4곳(E2E 설정·로컬 DB 스크립트)에 하드코딩되어 공개 저장소 이력에 포함. 첫 커밋 전 검사 명령이 잘못되어 놓침 | 로컬 DB 비밀번호 교체(옛 값 거부 확인), 코드는 Git 제외 `.env.local`·`.env.test` 에서 읽도록 변경. 운영(Neon) 비밀값은 영향 없음 |
+
 ## 승인 대기
 
-- Git 초기화·커밋, GitHub 공개 푸시
-- Neon·Vercel 계정 로그인, 운영 DB 생성, 공개 배포
+- 공개 이력에 남은 옛 로컬 비밀번호 삭제(이력 재작성·강제 푸시) 여부
 - 실제 기록 입력(사용자 본인)
 - "AI와 내 판단 3줄" 작성(사용자 본인)
 - 공식 가이드 원본과 평가 ID 대조
