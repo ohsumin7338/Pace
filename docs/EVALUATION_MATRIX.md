@@ -29,7 +29,7 @@
 | C35 | 새로고침·새 브라우저 동일 | 서버 렌더링, UTC 저장 + KST 표시 | E2E C35 (새 브라우저 컨텍스트) | PASS (로컬) — 배포본 NOT_RUN | — |
 | C36 | 전체 데이터 JSON 1개 + 원본 비교 | `src/server/export.ts`, `/api/export` | `export.test.ts` C36, E2E C36 | PASS | `export-sample.json` (테스트 데이터) |
 | C57 | 스크립트 문자열을 텍스트로 표시 | React 텍스트 렌더링, `react/no-danger` 오류 규칙 | `export.test.ts` C57, E2E C57 | PASS | `11-xss-rendered-as-text.png` |
-| C58 | 비밀값 원문 없음 | `.gitignore`, 서버 전용 환경변수(Sensitive), `scripts/check-secrets.mjs` | `npm run check:secrets`, 운영 페이지 10개 + 브라우저 파일 19개 패턴 검사, `git log -p` 검사 | 운영 비밀값(Neon): PASS — 코드·이력·배포 파일 어디에도 없음. **주의:** 로컬 전용 DB(127.0.0.1) 비밀번호가 초기 커밋 이력에 남아 있음 → 비밀번호 교체로 무효화, 코드에서 제거. 이력 삭제는 사용자 결정 대기 | — |
+| C58 | 비밀값 원문 없음 | `.gitignore`, 서버 전용 환경변수(Sensitive), `scripts/check-secrets.mjs` | `npm run check:secrets`, `node scripts/check-secrets.mjs --history`, 운영 페이지 10개 + 브라우저 파일 19개 패턴 검사, GitHub 새 클론의 `git log -p` 검사 | PASS — 운영(Neon) 비밀값은 코드·이력·배포 파일 어디에도 없음. 초기 커밋에 있던 로컬 전용 DB 비밀번호는 교체로 무효화하고 이력에서 삭제(2026-12-09 강제 푸시, 새 클론 0건). **남은 점:** GitHub 는 고아가 된 옛 커밋을 커밋 주소로 한동안 보여 줌 → 완전 삭제는 GitHub 지원 요청 또는 저장소 재생성 필요 | — |
 | C59 | 짧은 확인 방법 4줄 | README | — | 작성 (배포 URL 반영) — 제출 문구는 사용자 확인 필요 | `README.md` |
 | C60 | AI와 내 판단 3줄 | — | — | NOT_RUN — **학생 본인이 작성** (AI 가 지어내지 않음) | — |
 | C78 | 실제 계획 1개 이상 | `/guide` | — | NOT_RUN — 사용자 입력 대기 | — |
