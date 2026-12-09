@@ -5,13 +5,17 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 
 const patterns = [
-  // 로컬 주소도 예외 없음. 문서용 자리표시자(USER:PASSWORD)만 허용
-  ["postgres connection string with password", /postgres(?:ql)?:\/\/(?!USER:PASSWORD@)[^\s:"'`]+:[^\s@"'`]{6,}@/i],
+  // 로컬 주소도 예외 없음 (자리표시자는 아래 PLACEHOLDER 로 먼저 지움)
+  ["postgres connection string with password", /postgres(?:ql)?:\/\/[^\s:"'`]+:[^\s@"'`]{6,}@/i],
   ["neon host", /\.neon\.tech/i],
   ["NEXT_PUBLIC database var", /NEXT_PUBLIC_[A-Z_]*(DATABASE|DB_|PG|SECRET|PASSWORD)/],
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ["generic api key", /(api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/i],
 ];
+// 실제 비밀값이 아닌 것이 확실한 자리표시자만 허용:
+// 문서 예시 USER:PASSWORD, 이력 정리 치환값 REDACTED_*, 접속 실패 테스트용 가짜 값 wrong-secret-pw
+const PLACEHOLDER = /postgres(?:ql)?:\/\/[^\s:"'`]+:(?:PASSWORD|REDACTED_[A-Z_]*|wrong-secret-pw)@/gi;
+const scrub = (t) => t.replace(PLACEHOLDER, "postgres://<placeholder>@");
 const env = {};
 for (const f of [".env", ".env.local", ".env.test", ".env.production", ".env.production.local"]) {
   if (!fs.existsSync(f)) continue;
@@ -56,7 +60,8 @@ for (const f of [...files, ...built]) {
   } catch {
     continue;
   }
-  for (const [name, re] of patterns) if (re.test(text)) findings.push([f, name]);
+  const clean = scrub(text);
+  for (const [name, re] of patterns) if (re.test(clean)) findings.push([f, name]);
   for (const [name, v] of literalSecrets) if (text.includes(v)) findings.push([f, name]);
 }
 // --history: Git 이력 전체(모든 커밋의 변경 내용)도 같은 기준으로 검사
@@ -65,7 +70,8 @@ if (process.argv.includes("--history")) {
   try {
     log = execSync("git log -p --all --no-color", { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
   } catch {}
-  for (const [name, re] of patterns) if (re.test(log)) findings.push(["git history", name]);
+  const cleanLog = scrub(log);
+  for (const [name, re] of patterns) if (re.test(cleanLog)) findings.push(["git history", name]);
   for (const [name, v] of literalSecrets) if (log.includes(v)) findings.push(["git history", name]);
   files.push("(git history)");
 }
