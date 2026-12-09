@@ -52,7 +52,8 @@ export async function migrate(connectionString, { reset = false, log = console.l
   }
 }
 
-if (process.argv[1] && process.argv[1].endsWith("migrate.mjs")) {
+// 직접 실행할 때만 CLI 동작 (build-migrate.mjs 처럼 이름이 "migrate.mjs" 로 끝나는 다른 스크립트가 import 할 때는 실행 안 함)
+if (process.argv[1] && path.basename(process.argv[1]) === "migrate.mjs") {
   config({ path: process.env.DOTENV_PATH ?? ".env.local", quiet: true });
   const url = process.env.DATABASE_URL;
   if (!url) {
