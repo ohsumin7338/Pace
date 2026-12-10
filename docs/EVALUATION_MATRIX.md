@@ -31,7 +31,7 @@
 | C57 | 스크립트 문자열을 텍스트로 표시 | React 텍스트 렌더링, `react/no-danger` 오류 규칙 | `export.test.ts` C57, E2E C57 | PASS | `11-xss-rendered-as-text.png` |
 | C58 | 비밀값 원문 없음 | `.gitignore`, 서버 전용 환경변수(Sensitive), `scripts/check-secrets.mjs` | `npm run check:secrets`, `node scripts/check-secrets.mjs --history`, 운영 페이지 10개 + 브라우저 파일 19개 패턴 검사, GitHub 새 클론의 `git log -p` 검사 | PASS — 운영(Neon) 비밀값은 코드·이력·배포 파일 어디에도 없음. 초기 커밋에 있던 로컬 전용 DB 비밀번호는 교체로 무효화하고 이력에서 삭제(2026-12-09 강제 푸시, 새 클론 0건). **남은 점:** GitHub 는 고아가 된 옛 커밋을 커밋 주소로 한동안 보여 줌 → 완전 삭제는 GitHub 지원 요청 또는 저장소 재생성 필요 | — |
 | C59 | 짧은 확인 방법 4줄 | README | — | 작성 (배포 URL 반영) — 제출 문구는 사용자 확인 필요 | `README.md` |
-| C60 | AI와 내 판단 3줄 | README | — | 초안 작성 — 사용자 요청으로 AI 가 대화·운영 데이터의 실제 사실만 근거로 정리. **제출 전 본인 확인 필요** | `README.md` |
+| C60 | AI와 내 판단 3줄 | README | — | 작성 — 사용자 요청으로 AI 가 대화·운영 데이터의 실제 사실을 근거로 초안 작성, 사용자가 확인 후 확정(2026-12-10) | `README.md` |
 | C78 | 실제 계획 1개 이상 | `/guide` | 운영 `/api/plans` 조회 (2026-12-10 3차) | PASS — 실제 계획 5개 | — |
 | C79 | 실제 할 일 5개 이상 | `/guide` | 운영 `/api/tasks` 조회 (2026-12-10 3차) | PASS — 실제 할 일 5개 | — |
 | C80 | 실행 기록 3개 이상 | `/guide` | 운영 `/api/logs` 조회 (2026-12-10 4차) | PASS — 실행 기록 5개, 중복 2건은 사용자가 정리함. 같은 시각 재저장은 서버가 `DUPLICATE_LOG` 로 거부(91ddd68 배포) | — |
