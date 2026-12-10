@@ -48,6 +48,20 @@ export async function insertLog(
       .from(executionLogs)
       .where(and(eq(executionLogs.taskId, taskId), isNull(executionLogs.endedAt), isNull(executionLogs.deletedAt)));
     if (running) throw new AppError(409, "TIMER_RUNNING", "이 할 일에는 이미 진행 중인 타이머가 있습니다.", { logId: running.id });
+  } else {
+    // 저장 버튼을 다시 눌러 같은 기록이 두 번 쌓이는 것을 막는다 (할 일 행은 호출자가 잠근 상태)
+    const [dup] = await tx
+      .select({ id: executionLogs.id })
+      .from(executionLogs)
+      .where(
+        and(
+          eq(executionLogs.taskId, taskId),
+          eq(executionLogs.startedAt, startedAt),
+          eq(executionLogs.endedAt, endedAt),
+          isNull(executionLogs.deletedAt),
+        ),
+      );
+    if (dup) throw new AppError(409, "DUPLICATE_LOG", "같은 시작·종료 시각의 실행 기록이 이미 저장되어 있습니다.", { logId: dup.id });
   }
   const [row] = await tx
     .insert(executionLogs)

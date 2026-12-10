@@ -93,4 +93,15 @@ describe("execution logs", () => {
     expect((await call(logRoute.DELETE, { method: "DELETE", params: { id: l.id } })).status).toBe(200);
     expect(await count("execution_logs", "deleted_at is not null")).toBe(1);
   });
+
+  it("같은 할 일에 같은 시작·종료 시각의 기록을 다시 저장하면 409 DUPLICATE_LOG, 1건만 남는다", async () => {
+    const body = { taskId, startedAt: "2026-12-10T13:30:00+09:00", endedAt: "2026-12-10T14:30:00+09:00", breakMinutes: 0, blockerReason: null, memo: "" };
+    expect((await call(logsRoute.POST, { body })).status).toBe(201);
+    const again = await call(logsRoute.POST, { body });
+    expect(again.status).toBe(409);
+    expect(again.json.error.code).toBe("DUPLICATE_LOG");
+    expect(await count("execution_logs")).toBe(1);
+    // 시각이 다르면 저장된다
+    expect((await call(logsRoute.POST, { body: { ...body, endedAt: "2026-12-10T14:31:00+09:00" } })).status).toBe(201);
+  });
 });
