@@ -31,7 +31,7 @@ npm run check:secrets     # Git 대상 파일 + .next/static 비밀값 검사 (b
 | 통합 | `tests/integration/plans.test.ts` | 7 | 생성 시 revision 1, 2회 수정 후 최초 불변, 이력 append-only 트리거, 오래된 revision 409, 동시 수정 1건만 성공, 입력 검증, 목록 할 일 수 회귀 |
 | 통합 | `tests/integration/tasks.test.ts` | 9 | 생성(계획·마감일·우선순위·태그·예상 시간), 없는 계획 거부, version 보호 수정, 완료·취소, soft delete, 검색(LIKE 특수문자), 필터, 정렬 + 동점 안정성, 잘못된 정렬 키 400 |
 | 통합 | `tests/integration/completion.test.ts` | 9 | 같은 키 동시 ×10 → 1건, 다른 키 동시 ×10 → 활성 1건, 순차 재시도, 같은 키 다른 본문 422, 취소 후 재완료 = 새 cycle·늦은 요청 거부, 동시 취소, 완료+실행 기록 롤백, DB 제약 직접 위반, 키 누락 400 |
-| 통합 | `tests/integration/logs.test.ts` | 5 | 시각·서버 계산 분·막힘 저장, 예상 값·최초 계획 불변, 역전·휴식 초과·24시간 초과 거부(API·DB), 여러 기록·타이머, 수정 재계산·soft delete |
+| 통합 | `tests/integration/logs.test.ts` | 6 | 시각·서버 계산 분·막힘 저장, 예상 값·최초 계획 불변, 역전·휴식 초과·24시간 초과 거부(API·DB), 여러 기록·타이머, 수정 재계산·soft delete, 같은 시각 중복 저장 거부(DUPLICATE_LOG) |
 | 통합 | `tests/integration/stats.test.ts` | 7 | 지표 규칙, 독립 SQL 집계와 일치, 데이터 없음 = 0, 기간 범위, 모든 지표 근거 합 일치, 완료 수 정확히 +1, 회고 스냅샷·다음 계획 연결 |
 | 통합 | `tests/integration/export.test.ts` | 4 | 전체 테이블 JSON·DB 행 일치, health API 의 DB 연결, 스크립트 문자열 원문 보존, 오류 응답에 내부 정보 없음 |
 | 통합 | `tests/integration/contract.test.ts` | 3 | 계약 JSON 유효, tables 섹션 = 실제 DB 카탈로그, Drizzle 스키마 = 계약서 |
