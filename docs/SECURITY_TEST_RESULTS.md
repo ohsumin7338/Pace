@@ -1,6 +1,6 @@
 # 보안 테스트 결과 (T07)
 
-실제로 실행해서 확인한 것만 PASS 로 적습니다. 운영 배포 확인은 아직 하지 않았으므로 "대기" 입니다.
+실제로 실행해서 확인한 것만 PASS 로 적습니다. 운영 확인은 2026-12-11 에 실행했습니다(아래 "운영 확인").
 
 ## 로컬 실행 결과 (2026-12-11, 브랜치 `t07`)
 
@@ -34,15 +34,29 @@
 
 `docs/evidence/t07-test-env/` — `20-login-first-screen.png`(비로그인 첫 화면), `21-b-cannot-see-a-plan.png`(B 로 A 계획 주소), `22-lab-day1-planned.png`(LAB 테스트), `23-account-delete-warning.png`(삭제 경고 문구) 외 T06 흐름 화면.
 
-## 운영 확인 (대기)
+## 운영 확인 (2026-12-11, https://pace-t07.vercel.app)
+
+`node scripts/prod-check.mjs https://pace-t07.vercel.app` — 운영 주소에 실제 HTTP 요청을 보내고 받은 응답을 그대로 [evidence/t07-prod/security-http-evidence.md](evidence/t07-prod/security-http-evidence.md) 에 기록. 검증용 일회성 계정 A·B(`@example.test`, 비밀번호 무작위·미기록)는 확인 후 계정 삭제 API 로 삭제.
 
 | 확인 | 상태 |
 |---|---|
-| 시크릿 창 첫 화면 = 로그인 | 대기 (배포 승인 후) |
-| ④ 다섯 쌍 운영 요청·응답 | 대기 |
-| A↔B 운영 전후 건수 | 대기 |
-| 운영 세션 쿠키 `__Secure-` 접두사·Secure 속성 | 대기 |
-| 검증용 계정 삭제 | 대기 |
+| 첫 화면 = 로그인 (`/` → 307 `/login`, 비로그인 `/plans` → 307 `/login`) | PASS |
+| health 200, DB connected / 비로그인 API 401 + `Cache-Control: private, no-store`, `Vary: Cookie` | PASS |
+| 운영 세션 쿠키 `__Secure-pace.session_token`, HttpOnly·Secure·SameSite=Lax·Max-Age=86400 | PASS |
+| ① 비로그인 401 ↔ 로그인 200 | PASS |
+| ② 로그아웃 전 200 → 로그아웃 200 → 같은 쿠키 401 | PASS |
+| ③ 본인 읽기 200 ↔ B 계획 읽기 404 | PASS |
+| ④ 본인 수정 200 ↔ B 계획 수정 404 | PASS |
+| ⑤ B 할 일 삭제 404 | PASS |
+| B 계정으로 본 B 자료 전후 같음 (계획 1건·제목 'B의 계획'·할 일 1건) | PASS |
+| 반대 방향 B → A 404 / 쿼리·헤더 userId 무시 / 본문 userId 400 / A 목록에 B 자료 없음 | PASS |
+| 가입·로그인 응답에 비밀번호 원문 없음 | PASS |
+| 없는 계정·틀린 비밀번호 같은 상태(401)·같은 본문 | PASS |
+| 검증 계정 A·B 삭제 200 → 이전 쿠키 401 → 재로그인 401 | PASS |
+
+- 스크립트는 두 번 실행했습니다. 첫 실행에서 B 계획 제목을 읽는 경로가 잘못되어(`plan.title`) 제목이 `undefined` 로 기록되었고, 수정 후 다시 실행한 결과가 위 표와 증거 파일입니다. 두 실행의 검증 계정 4개는 모두 삭제 응답 200·재로그인 401 을 확인했습니다.
+- 운영 DB 에 직접 접속하지 않으므로 "DB 전후" 는 B 계정으로 API 를 통해 본 B 자료입니다. 저장 해시 모습(C103)은 운영 DB 를 직접 열지 않고 로컬 일회성 계정 증거로 둡니다.
+- 운영 서버 로그의 비밀번호 원문 여부(C106)는 아직 Vercel 로그 화면에서 확인하지 않았습니다(대기).
 
 ## 알려진 한계
 

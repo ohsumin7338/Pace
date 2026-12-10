@@ -2,7 +2,7 @@
 
 > 공식 제출물 3번 "인증 구현 설명서" 의 원본입니다. 여섯 항목을 ①~⑥ 으로 나눴습니다(T07-C127).
 > 비밀번호·세션 토큰·비밀키 원문은 이 문서에 없습니다. 쿠키 값은 앞 6자 외에는 가렸습니다(T07-C115·C131).
-> **현재 상태:** ④ 의 요청·응답은 로컬 테스트 환경 결과입니다. 운영 배포 주소에서의 같은 확인은 배포 승인 후 [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md) 에 추가합니다.
+> **현재 상태:** ④ 는 운영 주소 https://pace-t07.vercel.app 에서 2026-12-11 에 확인한 결과입니다(검증용 일회성 계정 A·B, 확인 후 삭제). 로컬 테스트 환경 결과도 함께 남깁니다.
 
 ---
 
@@ -65,7 +65,17 @@
 
 ## ④ 안 열리는 것을 확인한 기록 (T07-C129·C109·C110·C117~C124)
 
-전체 원문: [evidence/t07-test-env/security-http-evidence.md](evidence/t07-test-env/security-http-evidence.md) (테스트가 실제 요청을 보내 받은 응답을 그대로 기록한 파일). 아래는 그 요약이며 성공과 거절을 나란히 둡니다.
+운영 원문: [evidence/t07-prod/security-http-evidence.md](evidence/t07-prod/security-http-evidence.md) (`scripts/prod-check.mjs` 가 운영 주소에 실제 요청을 보내 받은 응답을 그대로 기록). 아래는 그 요약이며 성공과 거절을 나란히 둡니다. 쿠키는 운영에서 `__Secure-pace.session_token` 이고 앞 6자 외 가렸습니다.
+
+| # | 확인 | 성공 요청 → 응답 | 거절 요청 → 응답 | 전후 (B 계정으로 본 B 자료) |
+|---|---|---|---|---|
+| 1 | 비로그인 직접 요청 | `GET /api/plans` + A 쿠키 → **200** | `GET /api/plans` 쿠키 없음 → **401** `UNAUTHENTICATED` | — |
+| 2 | 로그아웃 뒤 같은 값 | `GET /api/plans` + 로그인 쿠키 → **200** | `POST /api/auth/sign-out` → 200, 같은 쿠키로 같은 `GET /api/plans` → **401** | — |
+| 3 | 다른 계정 자료 읽기 | `GET /api/plans/{A 계획}` (A) → **200** | `GET /api/plans/{B 계획}` (A) → **404** | 계획 1건·제목 'B의 계획'·할 일 1건 그대로 |
+| 4 | 다른 계정 자료 수정 | `PATCH /api/plans/{A 계획}` (A) → **200** | `PATCH /api/plans/{B 계획}` (A) → **404** | 그대로 |
+| 5 | 다른 계정 자료 삭제 | (본인 삭제: 검증 계정 삭제 `POST /api/account/delete` → 200) | `DELETE /api/tasks/{B 할 일}` (A) → **404** | 그대로 |
+
+로컬 테스트 환경 원문(DB 행 수 직접 비교 포함): [evidence/t07-test-env/security-http-evidence.md](evidence/t07-test-env/security-http-evidence.md). 아래는 로컬 결과 요약입니다.
 
 | # | 확인 | 성공 요청 → 응답 | 거절 요청 → 응답 | DB 전후 |
 |---|---|---|---|---|
