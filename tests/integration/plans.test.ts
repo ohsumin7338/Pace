@@ -6,10 +6,16 @@ import * as planRoute from "@/app/api/plans/[id]/route";
 import * as revRoute from "@/app/api/plans/[id]/revisions/route";
 import * as tasksRoute from "@/app/api/tasks/route";
 import * as taskRoute from "@/app/api/tasks/[id]/route";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, count, truncateAll } from "../support/db";
 
-beforeEach(truncateAll);
+let me: TestUser;
+beforeEach(async () => {
+  await truncateAll();
+  me = await signUp("me");
+  setActor(me);
+});
 
 describe("plans", () => {
   it("C04~C07: 기간·우선순위·성공 기준·예상 시간을 서버 DB에 저장하고 revision 1 을 남긴다", async () => {

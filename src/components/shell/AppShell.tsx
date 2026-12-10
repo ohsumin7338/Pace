@@ -1,6 +1,9 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { BookOpenCheck, Database } from "lucide-react";
+import { FlaskConical, UserRound } from "lucide-react";
+import { readSession } from "@/server/session";
+import { headers } from "next/headers";
+import { LogoutButton } from "./LogoutButton";
 import { BottomNav, BottomNavView, SideNav, SideNavView } from "./nav";
 
 export function Logo() {
@@ -28,21 +31,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Suspense fallback={<SideNavView path="" />}>
           <SideNav />
         </Suspense>
-        <p className="px-2.5 text-[11px] leading-relaxed text-muted">
-          로그인 없는 공개 실습 서비스입니다.
-          <br />
-          민감한 내용은 저장하지 마세요.
-        </p>
+        <Suspense fallback={<div className="h-16" />}>
+          <UserBox />
+        </Suspense>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-3 backdrop-blur md:hidden">
           <Logo />
           <div className="flex items-center gap-1">
-            <Link href="/guide" className="btn-ghost btn-sm" aria-label="실제 기록 입력 가이드">
-              <BookOpenCheck className="size-4" aria-hidden />
+            <Link href="/lab" className="btn-ghost btn-sm" aria-label="5일 관찰 LAB">
+              <FlaskConical className="size-4" aria-hidden />
             </Link>
-            <Link href="/data" className="btn-ghost btn-sm" aria-label="데이터 내보내기">
-              <Database className="size-4" aria-hidden />
+            <Link href="/account" className="btn-ghost btn-sm" aria-label="계정 설정">
+              <UserRound className="size-4" aria-hidden />
             </Link>
           </div>
         </header>
@@ -53,6 +54,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Suspense fallback={<BottomNavView path="" />}>
         <BottomNav />
       </Suspense>
+    </div>
+  );
+}
+
+/** 로그인 사용자 표시 + 로그아웃 (세션은 요청마다 서버에서 확인) */
+async function UserBox() {
+  const s = await readSession(await headers());
+  if (!s) return null;
+  return (
+    <div className="mt-4 border-t border-line px-2.5 pt-4">
+      <p className="truncate text-sm font-semibold text-ink" data-testid="current-user">{s.user.name}</p>
+      <p className="truncate text-xs text-muted">{s.user.email}</p>
+      <div className="mt-3 flex gap-2">
+        <Link href="/account" className="btn-secondary btn-sm">계정 설정</Link>
+        <LogoutButton />
+      </div>
     </div>
   );
 }

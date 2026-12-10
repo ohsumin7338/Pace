@@ -11,7 +11,8 @@ import * as reviewsRoute from "@/app/api/reviews/route";
 import * as reviewRoute from "@/app/api/reviews/[id]/route";
 import { getEvidence, getStats } from "@/server/stats";
 import { METRICS } from "@/lib/validation";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, truncateAll } from "../support/db";
 
 const TODAY = "2026-12-09";
@@ -27,8 +28,11 @@ async function task(key: string, over: Record<string, unknown>) {
 const log = (taskId: string, start: string, end: string | null, extra: Record<string, unknown> = {}) =>
   call(logsRoute.POST, { body: { taskId, startedAt: start, endedAt: end, ...extra } });
 
+let me: TestUser;
 beforeEach(async () => {
   await truncateAll();
+  me = await signUp("me");
+  setActor(me);
   planId = (await call(plansRoute.POST, { body: basePlan })).json.id;
   other = (await call(plansRoute.POST, { body: { ...basePlan, title: "다른 계획" } })).json.id;
   await task("today", { dueDate: TODAY, estimatedMinutes: 60 }); // 오늘 마감 → 지연 아님
@@ -51,7 +55,7 @@ beforeEach(async () => {
 
 describe("aggregation rules", () => {
   it("C28~C32: 계획 수·완료 수·지연 수·막힘 수·예상/실제/차이를 규칙대로 계산한다", async () => {
-    const s = await getStats({ planId }, { today: TODAY });
+    const s = await getStats(me.id, { planId }, { today: TODAY });
     expect(s.metrics).toEqual({
       plannedCount: 4, // 삭제 제외
       completedCount: 1,
@@ -69,7 +73,7 @@ describe("aggregation rules", () => {
   });
 
   it("집계는 독립적인 SQL 집계와 일치한다", async () => {
-    const s = await getStats({ planId }, { today: TODAY });
+    const s = await getStats(me.id, { planId }, { today: TODAY });
     const { rows } = await getPool().query(
       `select
         count(*)::int planned,
@@ -90,7 +94,7 @@ describe("aggregation rules", () => {
 
   it("C32: 대상 데이터가 없으면 모든 값이 0 이고 NaN 이 없다", async () => {
     const empty = (await call(plansRoute.POST, { body: { ...basePlan, title: "빈 계획" } })).json.id;
-    const s = await getStats({ planId: empty }, { today: TODAY });
+    const s = await getStats(me.id, { planId: empty }, { today: TODAY });
     expect(s.metrics).toEqual({
       plannedCount: 0, completedCount: 0, delayedCount: 0, blockedCount: 0, completionRate: 0, estimatedMinutes: 0, actualMinutes: 0, diffMinutes: 0,
     });
@@ -98,39 +102,39 @@ describe("aggregation rules", () => {
   });
 
   it("기간 조회는 마감일 기준으로 대상 할 일을 좁히고 범위를 표시한다", async () => {
-    const s = await getStats({ planId, from: "2026-12-08", to: "2026-12-09" }, { today: TODAY });
+    const s = await getStats(me.id, { planId, from: "2026-12-08", to: "2026-12-09" }, { today: TODAY });
     expect(s.metrics.plannedCount).toBe(2);
     expect(s.scope.conditions.join(" ")).toContain("마감일 기준 기간");
   });
 
   it("C83: 모든 지표의 근거 기록 합계가 표시된 집계 값과 정확히 일치하고, 해당 기록만 포함한다", async () => {
     for (const m of METRICS) {
-      const e = await getEvidence(m, { planId }, { today: TODAY });
+      const e = await getEvidence(me.id, m, { planId }, { today: TODAY });
       expect(e.matches, m).toBe(true);
       expect(e.evidenceTotal, m).toBe(e.metricValue);
     }
-    const delayed = await getEvidence("delayed", { planId }, { today: TODAY });
+    const delayed = await getEvidence(me.id, "delayed", { planId }, { today: TODAY });
     expect(delayed.tasks.map((t) => t.title)).toEqual(["yesterday"]);
-    const completed = await getEvidence("completed", { planId }, { today: TODAY });
+    const completed = await getEvidence(me.id, "completed", { planId }, { today: TODAY });
     expect(completed.tasks.map((t) => t.title)).toEqual(["doneLate"]);
-    const blocked = await getEvidence("blocked", { planId }, { today: TODAY });
+    const blocked = await getEvidence(me.id, "blocked", { planId }, { today: TODAY });
     expect(blocked.tasks.map((t) => t.title)).toEqual(["today"]);
     expect(blocked.logs).toHaveLength(2);
-    const actual = await getEvidence("actual", { planId }, { today: TODAY });
+    const actual = await getEvidence(me.id, "actual", { planId }, { today: TODAY });
     expect(actual.logs).toHaveLength(3);
     expect(actual.logs.some((l) => l.blockerReason === "삭제 대상")).toBe(false);
-    const all = await getEvidence("planned", {}, { today: TODAY });
+    const all = await getEvidence(me.id, "planned", {}, { today: TODAY });
     expect(all.tasks).toHaveLength(5); // 전체 계획, 삭제 제외
   });
 
   it("완료 수는 정확히 1 증가한다 (중복 완료 후 집계)", async () => {
-    const before = (await getStats({ planId }, { today: TODAY })).metrics.completedCount;
+    const before = (await getStats(me.id, { planId }, { today: TODAY })).metrics.completedCount;
     await Promise.all(
       [1, 2, 3, 4, 5].map((i) =>
         call(completeRoute.POST, { params: { id: ids.today }, headers: { "idempotency-key": `stats-dup-${i}-x` }, body: { expectedCycle: 0 } }),
       ),
     );
-    const after = await getStats({ planId }, { today: TODAY });
+    const after = await getStats(me.id, { planId }, { today: TODAY });
     expect(after.metrics.completedCount).toBe(before + 1);
   });
 });

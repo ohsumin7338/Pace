@@ -1,4 +1,4 @@
 import { listTags } from "@/server/tasks";
-import { handler } from "@/server/http";
+import { authed } from "@/server/http";
 
-export const GET = handler(async () => ({ items: await listTags() }));
+export const GET = authed(async (_req, _p, user) => ({ items: await listTags(user.id) }));

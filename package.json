@@ -21,6 +21,7 @@
     "check:secrets:history": "node scripts/check-secrets.mjs --history"
   },
   "dependencies": {
+    "better-auth": "1.7.30",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",

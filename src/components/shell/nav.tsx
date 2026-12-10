@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, CalendarRange, Database, LayoutDashboard, ListChecks, PlayCircle, LineChart } from "lucide-react";
+import { BookOpenCheck, CalendarRange, Database, FlaskConical, LayoutDashboard, ListChecks, PlayCircle, LineChart, UserRound } from "lucide-react";
 
 export const NAV = [
   { href: "/", label: "대시보드", short: "홈", icon: LayoutDashboard },
@@ -11,8 +11,10 @@ export const NAV = [
   { href: "/see", label: "회고·분석", short: "회고", icon: LineChart, step: "See" },
 ] as const;
 export const NAV_EXTRA = [
-  { href: "/guide", label: "실제 기록 입력 가이드", icon: BookOpenCheck },
-  { href: "/data", label: "데이터 내보내기", icon: Database },
+  { href: "/lab", label: "5일 관찰 LAB", icon: FlaskConical },
+  { href: "/account", label: "계정 설정", icon: UserRound },
+  { href: "/data", label: "내 데이터 내보내기", icon: Database },
+  { href: "/guide", label: "기록 입력 가이드", icon: BookOpenCheck },
 ] as const;
 
 function isActive(path: string, href: string) {

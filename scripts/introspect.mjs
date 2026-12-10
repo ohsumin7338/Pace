@@ -1,5 +1,5 @@
 // 실제 PostgreSQL 카탈로그에서 테이블 구조를 읽어 계약서 형식으로 변환합니다.
-// contracts/pds-schema-v2.json 의 tables 부분과 비교(검증)하거나 갱신(--write)할 때 사용합니다.
+// contracts/pds-schema-v3.json 의 tables 부분과 비교(검증)하거나 갱신(--write)할 때 사용합니다.
 import pg from "pg";
 
 export const CONTRACT_TABLES = [
@@ -12,6 +12,14 @@ export const CONTRACT_TABLES = [
   "task_completions",
   "idempotency_keys",
   "reviews",
+  "users",
+  "sessions",
+  "accounts",
+  "verifications",
+  "rate_limits",
+  "observation_runs",
+  "daily_observations",
+  "observation_rule_changes",
 ];
 
 export async function introspect(connectionString) {

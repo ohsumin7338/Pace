@@ -1,4 +1,4 @@
 import { getStats } from "@/server/stats";
-import { handler, searchParamsObject } from "@/server/http";
+import { authed, searchParamsObject } from "@/server/http";
 
-export const GET = handler(async (req) => getStats(searchParamsObject(req)));
+export const GET = authed(async (req, _p, user) => getStats(user.id, searchParamsObject(req)));

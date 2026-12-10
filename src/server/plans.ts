@@ -42,15 +42,16 @@ export function revisionDto(r: RevisionRow) {
 }
 export type RevisionDto = ReturnType<typeof revisionDto>;
 
-export async function listPlans(db: DbOrTx = getDb()) {
+export async function listPlans(userId: string, db: DbOrTx = getDb()) {
   const rows = await db
     .select({
       plan: plans,
       // 상관 서브쿼리: 바깥 plans 행을 명시적으로 한정("plans"."id")해야 t.id 로 잘못 해석되지 않음
-      taskCount: sql<number>`(select count(*)::int from tasks t where t.plan_id = "plans"."id" and t.deleted_at is null)`,
-      doneCount: sql<number>`(select count(*)::int from tasks t where t.plan_id = "plans"."id" and t.deleted_at is null and t.status = 'done')`,
+      taskCount: sql<number>`(select count(*)::int from tasks t where t.plan_id = "plans"."id" and t.user_id = "plans"."user_id" and t.deleted_at is null)`,
+      doneCount: sql<number>`(select count(*)::int from tasks t where t.plan_id = "plans"."id" and t.user_id = "plans"."user_id" and t.deleted_at is null and t.status = 'done')`,
     })
     .from(plans)
+    .where(eq(plans.userId, userId))
     .orderBy(
       sql`case ${plans.status} when 'active' then 0 when 'completed' then 1 else 2 end`,
       desc(plans.startDate),
@@ -59,15 +60,20 @@ export async function listPlans(db: DbOrTx = getDb()) {
   return rows.map((r) => ({ ...planDto(r.plan), taskCount: r.taskCount, doneCount: r.doneCount }));
 }
 
-export async function getPlan(id: string, db: DbOrTx = getDb()) {
-  const [p] = await db.select().from(plans).where(eq(plans.id, id));
+export async function getPlan(userId: string, id: string, db: DbOrTx = getDb()) {
+  // 인가: 소유자가 아니면 존재 여부를 드러내지 않고 404
+  const [p] = await db.select().from(plans).where(and(eq(plans.id, id), eq(plans.userId, userId)));
   if (!p) throw notFound("계획");
-  const revs = await db.select().from(planRevisions).where(eq(planRevisions.planId, id)).orderBy(asc(planRevisions.revision));
+  const revs = await db
+    .select()
+    .from(planRevisions)
+    .where(and(eq(planRevisions.planId, id), eq(planRevisions.userId, userId)))
+    .orderBy(asc(planRevisions.revision));
   const [sourceReview] = await db
     .select({ id: reviews.id, planId: reviews.planId, improvement: reviews.improvement, planTitle: plans.title, createdAt: reviews.createdAt })
     .from(reviews)
     .innerJoin(plans, eq(plans.id, reviews.planId))
-    .where(eq(reviews.nextPlanId, id));
+    .where(and(eq(reviews.nextPlanId, id), eq(reviews.userId, userId)));
   return {
     plan: planDto(p),
     revisions: revs.map(revisionDto),
@@ -75,13 +81,17 @@ export async function getPlan(id: string, db: DbOrTx = getDb()) {
   };
 }
 
-export async function createPlan(raw: unknown) {
+export async function createPlan(userId: string, raw: unknown) {
   const input = planCreateSchema.parse(raw);
   const db = getDb();
   return db.transaction(async (tx) => {
     let carried: string | null = null;
     if (input.fromReviewId) {
-      const [rv] = await tx.select().from(reviews).where(eq(reviews.id, input.fromReviewId)).for("update");
+      const [rv] = await tx
+        .select()
+        .from(reviews)
+        .where(and(eq(reviews.id, input.fromReviewId), eq(reviews.userId, userId)))
+        .for("update");
       if (!rv) throw notFound("회고");
       if (rv.nextPlanId) throw conflict("REVIEW_ALREADY_LINKED", "이 회고의 개선점은 이미 다른 계획에 반영되었습니다.", { nextPlanId: rv.nextPlanId });
       carried = rv.improvement;
@@ -89,6 +99,7 @@ export async function createPlan(raw: unknown) {
     const [p] = await tx
       .insert(plans)
       .values({
+        userId,
         title: input.title,
         description: input.description,
         startDate: input.startDate,
@@ -100,6 +111,7 @@ export async function createPlan(raw: unknown) {
       })
       .returning();
     await tx.insert(planRevisions).values({
+      userId,
       planId: p.id,
       revision: 1,
       title: p.title,
@@ -118,17 +130,18 @@ export async function createPlan(raw: unknown) {
       await tx
         .update(reviews)
         .set({ nextPlanId: p.id, updatedAt: sql`now()` })
-        .where(and(eq(reviews.id, input.fromReviewId), isNull(reviews.nextPlanId)));
+        .where(and(eq(reviews.id, input.fromReviewId), eq(reviews.userId, userId), isNull(reviews.nextPlanId)));
     }
     return planDto(p);
   });
 }
 
-export async function updatePlan(id: string, raw: unknown) {
+export async function updatePlan(userId: string, id: string, raw: unknown) {
   const input: z.infer<typeof planUpdateSchema> = planUpdateSchema.parse(raw);
   const db = getDb();
   return db.transaction(async (tx) => {
-    const [cur] = await tx.select().from(plans).where(eq(plans.id, id)).for("update");
+    // 인가: 소유권 확인을 쓰기보다 먼저, 같은 트랜잭션에서 행 잠금과 함께 수행
+    const [cur] = await tx.select().from(plans).where(and(eq(plans.id, id), eq(plans.userId, userId))).for("update");
     if (!cur) throw notFound("계획");
     if (cur.currentRevision !== input.expectedRevision) {
       throw conflict("STALE_REVISION", "다른 곳에서 계획이 먼저 수정되었습니다. 새로고침 후 다시 시도하세요.", {
@@ -161,9 +174,10 @@ export async function updatePlan(id: string, raw: unknown) {
         currentRevision: revision,
         updatedAt: sql`now()`,
       })
-      .where(and(eq(plans.id, id), eq(plans.currentRevision, cur.currentRevision)))
+      .where(and(eq(plans.id, id), eq(plans.userId, userId), eq(plans.currentRevision, cur.currentRevision)))
       .returning();
     await tx.insert(planRevisions).values({
+      userId,
       planId: id,
       revision,
       title: p.title,
@@ -182,10 +196,14 @@ export async function updatePlan(id: string, raw: unknown) {
   });
 }
 
-export async function listRevisions(id: string) {
+export async function listRevisions(userId: string, id: string) {
   const db = getDb();
-  const [p] = await db.select({ id: plans.id }).from(plans).where(eq(plans.id, id));
+  const [p] = await db.select({ id: plans.id }).from(plans).where(and(eq(plans.id, id), eq(plans.userId, userId)));
   if (!p) throw notFound("계획");
-  const revs = await db.select().from(planRevisions).where(eq(planRevisions.planId, id)).orderBy(asc(planRevisions.revision));
+  const revs = await db
+    .select()
+    .from(planRevisions)
+    .where(and(eq(planRevisions.planId, id), eq(planRevisions.userId, userId)))
+    .orderBy(asc(planRevisions.revision));
   return revs.map(revisionDto);
 }

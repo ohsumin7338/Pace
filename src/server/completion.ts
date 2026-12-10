@@ -32,14 +32,22 @@ function hashRequest(op: string, taskId: string, body: unknown) {
   return createHash("sha256").update(JSON.stringify({ op, taskId, body })).digest("hex");
 }
 
-async function lockTask(tx: Tx, taskId: string) {
-  const [t] = await tx.select().from(tasks).where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt))).for("update");
+/** 인가: 세션 사용자의 할 일만 잠금. 남의 할 일이면 완료 기록을 만들기 전에 404 */
+async function lockTask(tx: Tx, userId: string, taskId: string) {
+  const [t] = await tx
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), isNull(tasks.deletedAt)))
+    .for("update");
   if (!t) throw notFound("할 일");
   return t;
 }
 
-async function findReplay(tx: Tx, scope: string, key: string, hash: string) {
-  const [row] = await tx.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.scope, scope), eq(idempotencyKeys.key, key)));
+async function findReplay(tx: Tx, userId: string, scope: string, key: string, hash: string) {
+  const [row] = await tx
+    .select()
+    .from(idempotencyKeys)
+    .where(and(eq(idempotencyKeys.scope, scope), eq(idempotencyKeys.key, key), eq(idempotencyKeys.userId, userId)));
   if (!row) return null;
   if (row.requestHash !== hash)
     throw new AppError(422, "IDEMPOTENCY_KEY_REUSED", "같은 Idempotency-Key 로 다른 내용의 요청을 보낼 수 없습니다.");
@@ -67,15 +75,15 @@ function taskState(t: typeof tasks.$inferSelect) {
   };
 }
 
-export async function completeTask(taskId: string, keyRaw: string | null, raw: unknown) {
+export async function completeTask(userId: string, taskId: string, keyRaw: string | null, raw: unknown) {
   const key = idempotencyKeySchema.parse(keyRaw ?? "");
   const input = completeSchema.parse(raw);
-  const scope = `complete:${taskId}`;
+  const scope = `complete:${taskId}`; // 할 일 ID 는 소유자 확인 뒤에만 쓰이므로 사용자 간 충돌 없음
   const hash = hashRequest("complete", taskId, input);
   const db = getDb();
   return db.transaction(async (tx) => {
-    const t = await lockTask(tx, taskId);
-    const replay = await findReplay(tx, scope, key, hash);
+    const t = await lockTask(tx, userId, taskId);
+    const replay = await findReplay(tx, userId, scope, key, hash);
     if (replay) return replay;
 
     let status = 201;
@@ -87,7 +95,7 @@ export async function completeTask(taskId: string, keyRaw: string | null, raw: u
       const [active] = await tx
         .select()
         .from(taskCompletions)
-        .where(and(eq(taskCompletions.taskId, taskId), isNull(taskCompletions.revokedAt)));
+        .where(and(eq(taskCompletions.taskId, taskId), eq(taskCompletions.userId, userId), isNull(taskCompletions.revokedAt)));
       status = 200;
       body = { outcome: "already_completed", replayed: false, task: taskState(t), completion: completionDto(active) };
     } else {
@@ -95,15 +103,15 @@ export async function completeTask(taskId: string, keyRaw: string | null, raw: u
         throw conflict("STALE_CYCLE", "완료 취소 이전에 보낸 요청이거나 오래된 화면의 요청입니다. 새로고침 후 다시 시도하세요.", taskState(t));
       }
       const cycle = t.completionCycle + 1;
-      const log = input.executionLog ? await insertLog(tx, taskId, input.executionLog) : null;
+      const log = input.executionLog ? await insertLog(tx, userId, taskId, input.executionLog) : null;
       const [c] = await tx
         .insert(taskCompletions)
-        .values({ taskId, cycle, idempotencyKey: key, executionLogId: log?.id ?? null })
+        .values({ userId, taskId, cycle, idempotencyKey: key, executionLogId: log?.id ?? null })
         .returning();
       const [nt] = await tx
         .update(tasks)
         .set({ status: "done", completedAt: c.completedAt, completionCycle: cycle, version: t.version + 1, updatedAt: sql`now()` })
-        .where(and(eq(tasks.id, taskId), eq(tasks.completionCycle, t.completionCycle)))
+        .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completionCycle, t.completionCycle)))
         .returning();
       body = {
         outcome: "completed",
@@ -113,20 +121,20 @@ export async function completeTask(taskId: string, keyRaw: string | null, raw: u
         executionLog: log ? logDto(log) : null,
       };
     }
-    await tx.insert(idempotencyKeys).values({ scope, key, requestHash: hash, statusCode: status, response: body });
+    await tx.insert(idempotencyKeys).values({ userId, scope, key, requestHash: hash, statusCode: status, response: body });
     return { status, body };
   });
 }
 
-export async function uncompleteTask(taskId: string, keyRaw: string | null, raw: unknown) {
+export async function uncompleteTask(userId: string, taskId: string, keyRaw: string | null, raw: unknown) {
   const key = idempotencyKeySchema.parse(keyRaw ?? "");
   const input = uncompleteSchema.parse(raw);
   const scope = `uncomplete:${taskId}`;
   const hash = hashRequest("uncomplete", taskId, input);
   const db = getDb();
   return db.transaction(async (tx) => {
-    const t = await lockTask(tx, taskId);
-    const replay = await findReplay(tx, scope, key, hash);
+    const t = await lockTask(tx, userId, taskId);
+    const replay = await findReplay(tx, userId, scope, key, hash);
     if (replay) return replay;
 
     let body: CompletionResult;
@@ -137,7 +145,7 @@ export async function uncompleteTask(taskId: string, keyRaw: string | null, raw:
       const [last] = await tx
         .select()
         .from(taskCompletions)
-        .where(and(eq(taskCompletions.taskId, taskId), eq(taskCompletions.cycle, t.completionCycle)));
+        .where(and(eq(taskCompletions.taskId, taskId), eq(taskCompletions.userId, userId), eq(taskCompletions.cycle, t.completionCycle)));
       body = { outcome: "already_uncompleted", replayed: false, task: taskState(t), completion: completionDto(last) };
     } else {
       if (t.completionCycle !== input.expectedCycle) {
@@ -146,17 +154,17 @@ export async function uncompleteTask(taskId: string, keyRaw: string | null, raw:
       const [c] = await tx
         .update(taskCompletions)
         .set({ revokedAt: sql`now()` })
-        .where(and(eq(taskCompletions.taskId, taskId), eq(taskCompletions.cycle, t.completionCycle), isNull(taskCompletions.revokedAt)))
+        .where(and(eq(taskCompletions.taskId, taskId), eq(taskCompletions.userId, userId), eq(taskCompletions.cycle, t.completionCycle), isNull(taskCompletions.revokedAt)))
         .returning();
       if (!c) throw new AppError(500, "INCONSISTENT", "활성 완료 기록을 찾을 수 없습니다.");
       const [nt] = await tx
         .update(tasks)
         .set({ status: "in_progress", completedAt: null, version: t.version + 1, updatedAt: sql`now()` })
-        .where(eq(tasks.id, taskId))
+        .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
         .returning();
       body = { outcome: "uncompleted", replayed: false, task: taskState(nt), completion: completionDto(c) };
     }
-    await tx.insert(idempotencyKeys).values({ scope, key, requestHash: hash, statusCode: 200, response: body });
+    await tx.insert(idempotencyKeys).values({ userId, scope, key, requestHash: hash, statusCode: 200, response: body });
     return { status: 200, body };
   });
 }

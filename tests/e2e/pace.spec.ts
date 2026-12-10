@@ -1,20 +1,24 @@
-// 실제 화면 조작 E2E (테스트 전용 DB: pace_e2e). 증거 스크린샷은 docs/evidence/test-env/ 에 저장 — 테스트 데이터 화면입니다.
+// 실제 화면 조작 E2E (테스트 전용 DB: pace_t07_e2e, E2E 전용 계정 A 로 로그인). 증거 스크린샷은 docs/evidence/t07-test-env/ 에 저장 — 테스트 데이터 화면입니다.
+// T06 증거(docs/evidence/t07-test-env/)는 덮어쓰지 않습니다.
 import { expect, test, type Page } from "@playwright/test";
 import { e2eDatabasePassword } from "../support/e2e-db";
 import fs from "node:fs";
 
-const shot = (page: Page, name: string) => page.screenshot({ path: `docs/evidence/test-env/${name}.png`, fullPage: true });
-const OFFICIAL = "지금은 로그인이 없어 링크를 아는 사람은 누구나 볼 수 있습니다. 남이 봐도 괜찮은 내용만 넣으세요";
+const shot = (page: Page, name: string) => page.screenshot({ path: `docs/evidence/t07-test-env/${name}.png`, fullPage: true });
+const PRIVACY = "로그인한 본인만 자신의 계획·할 일·실행 기록·회고·관찰 기록을 보고 고칠 수 있습니다.";
+const AUTH = { A: "test-results/.auth/a.json", B: "test-results/.auth/b.json" };
+fs.mkdirSync("docs/evidence/t07-test-env", { recursive: true });
 
 test.describe.configure({ mode: "serial" });
 
 let planId = "";
 const taskIds: Record<string, string> = {};
 
-test("C82: 첫 화면에 공식 공개 안내 문구와 수정 가능 안내가 보인다", async ({ page }) => {
+test("T07: 로그인 후 대시보드에 실제 보안 상태 안내와 내 계정이 보인다", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("official-notice")).toHaveText(OFFICIAL);
-  await expect(page.getByText("수정하거나 삭제")).toBeVisible();
+  await expect(page.getByTestId("privacy-notice")).toHaveText(PRIVACY);
+  await expect(page.getByText("이메일 소유 확인, 비밀번호 재설정, 2단계 인증은 아직 없습니다", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("current-user")).toHaveText("E2E A");
   await expect(page.getByTestId("metric-planned")).toHaveText("0");
   await shot(page, "01-dashboard-empty");
 });
@@ -111,7 +115,9 @@ test("C09~C20: 할 일 생성·수정·검색·필터·정렬(새로고침 후 �
 test("C21·C22: 완료 버튼 연속 클릭과 동시 요청에도 완료 기록은 1건, 완료 수 +1", async ({ page }) => {
   const before = (await (await page.request.get(`/api/stats?planId=${planId}`)).json()).metrics.completedCount;
   await page.goto(`/tasks/${taskIds.dp}`);
+  await page.waitForLoadState("networkidle"); // 하이드레이션 전 DOM 클릭은 무시되므로 대기
   const btn = page.getByTestId("complete-btn");
+  await expect(btn).toBeEnabled();
   // 버튼 비활성화를 우회해 DOM 이벤트로 두 번 연속 클릭
   await btn.evaluate((el: HTMLButtonElement) => {
     el.click();
@@ -251,13 +257,13 @@ test("C36: 전체 데이터를 JSON 파일 하나로 내려받고 원본과 비�
   expect(text).not.toMatch(/postgres:\/\/|DATABASE_URL/);
   expect(text).not.toContain(e2eDatabasePassword());
   fs.mkdirSync("docs/evidence/test-env", { recursive: true });
-  fs.writeFileSync("docs/evidence/test-env/export-sample.json", text);
+  fs.writeFileSync("docs/evidence/t07-test-env/export-sample.json", text);
 });
 
 test("C35: 새 브라우저(새 컨텍스트)에서 ID·날짜·값·단위가 동일하다", async ({ page, browser }) => {
   await page.goto(`/plans/${planId}`);
   const a = await page.getByTestId("original-vs-current").innerText();
-  const ctx = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  const ctx = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", storageState: AUTH.A });
   const p2 = await ctx.newPage();
   await p2.goto(`http://localhost:3200/plans/${planId}`);
   expect(await p2.getByTestId("original-vs-current").innerText()).toBe(a);
@@ -266,15 +272,15 @@ test("C35: 새 브라우저(새 컨텍스트)에서 ID·날짜·값·단위가 �
 });
 
 test("모바일: 하단 내비게이션과 반응형 레이아웃", async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "ko-KR" });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "ko-KR", storageState: AUTH.A });
   const p = await ctx.newPage();
   await p.goto("http://localhost:3200/");
   const nav = p.getByRole("navigation", { name: "주 메뉴" }).last();
   await expect(nav).toBeVisible();
-  await expect(p.getByTestId("official-notice")).toBeVisible();
+  await expect(p.getByTestId("privacy-notice")).toBeVisible();
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
-  await p.screenshot({ path: "docs/evidence/test-env/12-mobile-dashboard.png", fullPage: true });
+  await p.screenshot({ path: "docs/evidence/t07-test-env/12-mobile-dashboard.png", fullPage: true });
   await nav.getByRole("link", { name: "할 일" }).click();
   await p.waitForURL(/\/tasks/);
   await ctx.close();
@@ -284,4 +290,117 @@ test("키보드: 건너뛰기 링크와 포커스 이동", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "본문으로 건너뛰기" })).toBeFocused();
+});
+
+// ---------------------------------------------------------------- T07 인증·인가 화면
+test("T07-C94: 로그인하지 않으면 첫 화면은 로그인 화면이고, 기록 화면·API 는 열리지 않는다", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "ko-KR", storageState: { cookies: [], origins: [] } });
+  const p = await ctx.newPage();
+  await p.goto("http://localhost:3200/");
+  await p.waitForURL(/\/login$/);
+  await expect(p.getByRole("heading", { name: "로그인" })).toBeVisible();
+  await p.screenshot({ path: "docs/evidence/t07-test-env/20-login-first-screen.png", fullPage: true });
+  for (const path of ["/plans", `/plans/${planId}`, "/tasks", "/do", "/see", "/data", "/lab", "/account"]) {
+    await p.goto(`http://localhost:3200${path}`);
+    await p.waitForURL(/\/login$/);
+  }
+  const api = await p.request.get("http://localhost:3200/api/plans");
+  expect(api.status()).toBe(401);
+  expect(await api.text()).not.toContain("알고리즘");
+  // 위조 쿠키로 화면 진입 → 서버 세션 확인에서 거절되어 로그인 화면
+  await ctx.addCookies([{ name: "pace.session_token", value: "forged.value", domain: "localhost", path: "/" }]);
+  await p.goto(`http://localhost:3200/plans/${planId}`);
+  await p.waitForURL(/\/login$/);
+  await ctx.close();
+});
+
+test("T07-C99: 없는 계정과 틀린 비밀번호는 같은 안내 문구", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "ko-KR", storageState: { cookies: [], origins: [] } });
+  const p = await ctx.newPage();
+  const msgs: string[] = [];
+  for (const email of [process.env.E2E_A_EMAIL!, "nobody@example.test"]) {
+    await p.goto("http://localhost:3200/login");
+    await p.getByLabel("이메일").fill(email);
+    await p.getByLabel("비밀번호").fill("wrong-password-123");
+    await p.getByRole("button", { name: "로그인" }).click();
+    msgs.push(await p.getByTestId("login-error").innerText());
+  }
+  expect(msgs[0]).toBe(msgs[1]);
+  expect(msgs[0]).toBe("이메일 또는 비밀번호가 올바르지 않습니다.");
+  await ctx.close();
+});
+
+test("T07-C95: B 로 로그인하면 A 의 계획 주소는 404, 목록에도 없다", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "ko-KR", storageState: AUTH.B });
+  const p = await ctx.newPage();
+  // 화면은 스트리밍(Suspense) 중에 판정하므로 HTTP 상태는 200 으로 먼저 나가고 본문만 "찾을 수 없음"으로 바뀐다.
+  // 상태 코드 판정은 아래 API 요청(404)으로 확인하고, 화면에서는 A 의 내용이 전혀 보이지 않는지 확인한다.
+  await p.goto(`http://localhost:3200/plans/${planId}`);
+  await expect(p.getByText("찾을 수 없는 페이지입니다")).toBeVisible();
+  await expect(p.getByText("알고리즘 스터디")).toHaveCount(0);
+  expect(await p.content()).not.toContain("문제 20개 풀이");
+  await p.screenshot({ path: "docs/evidence/t07-test-env/21-b-cannot-see-a-plan.png", fullPage: true });
+  await p.goto("http://localhost:3200/plans");
+  await expect(p.getByText("알고리즘 스터디")).toHaveCount(0);
+  expect((await p.request.get(`http://localhost:3200/api/plans/${planId}`)).status()).toBe(404);
+  await ctx.close();
+});
+
+test("T07-C92: 화면에서 로그인 → 로그아웃하면 이전 쿠키로 다시 들어갈 수 없다", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "ko-KR", storageState: { cookies: [], origins: [] } });
+  const p = await ctx.newPage();
+  await p.goto("http://localhost:3200/login");
+  await p.getByLabel("이메일").fill(process.env.E2E_A_EMAIL!);
+  await p.getByLabel("비밀번호").fill(process.env.E2E_A_PASSWORD!);
+  await p.getByRole("button", { name: "로그인" }).click();
+  await p.waitForURL("http://localhost:3200/");
+  const before = (await ctx.cookies()).find((c) => c.name.endsWith("session_token"))!;
+  await p.getByTestId("logout").first().click();
+  await p.waitForURL(/\/login$/);
+  const ctx2 = await browser.newContext({ locale: "ko-KR", storageState: { cookies: [], origins: [] } });
+  await ctx2.addCookies([{ name: before.name, value: before.value, domain: "localhost", path: "/" }]);
+  const p2 = await ctx2.newPage();
+  await p2.goto("http://localhost:3200/plans");
+  await p2.waitForURL(/\/login$/);
+  expect((await p2.request.get("http://localhost:3200/api/plans")).status()).toBe(401);
+  await ctx.close();
+  await ctx2.close();
+});
+
+test("T07: 5일 관찰 LAB — 시작하고 오늘 계획을 확정한다(테스트 DB)", async ({ page }) => {
+  await page.goto("/lab");
+  await page.getByTestId("lab-start").click();
+  await expect(page.getByLabel("오늘 가용 시간(분)")).toBeVisible();
+  await page.getByLabel("오늘 가용 시간(분)").fill("240");
+  await page.locator('input[type="checkbox"]').first().check();
+  await page.getByTestId("lab-plan").click();
+  await expect(page.getByTestId("lab-days")).toContainText("1일차");
+  await expect(page.getByTestId("lab-record")).toBeVisible();
+  await page.screenshot({ path: "docs/evidence/t07-test-env/22-lab-day1-planned.png", fullPage: true });
+});
+
+test("T07-C104: 가입한 계정은 계정 설정에서 경고 확인 후 삭제되고 다시 로그인할 수 없다", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "ko-KR", storageState: { cookies: [], origins: [] } });
+  const p = await ctx.newPage();
+  const email = `e2e-del-${Date.now()}@example.test`;
+  const pw = `Del-${Math.random().toString(36).slice(2)}-pw`;
+  await p.goto("http://localhost:3200/signup");
+  await p.getByLabel("표시명").fill("삭제 테스트");
+  await p.getByLabel("이메일").fill(email);
+  await p.getByLabel("비밀번호", { exact: true }).fill(pw);
+  await p.getByLabel("비밀번호 확인").fill(pw);
+  await p.getByRole("button", { name: "가입하기" }).click();
+  await p.waitForURL("http://localhost:3200/");
+  await p.goto("http://localhost:3200/account");
+  await expect(p.getByTestId("delete-warning")).toHaveText("계정을 삭제하면 해당 계정의 계획, 할 일, 실행 기록, 회고 및 관찰 기록도 함께 삭제됩니다.");
+  await p.screenshot({ path: "docs/evidence/t07-test-env/23-account-delete-warning.png", fullPage: true });
+  await p.getByLabel("비밀번호 재확인").fill(pw);
+  await p.getByLabel("확인 문구: 계정 삭제").fill("계정 삭제");
+  await p.getByTestId("delete-account").click();
+  await p.waitForURL(/\/login/);
+  await p.getByLabel("이메일").fill(email);
+  await p.getByLabel("비밀번호").fill(pw);
+  await p.getByRole("button", { name: "로그인" }).click();
+  await expect(p.getByTestId("login-error")).toBeVisible();
+  await ctx.close();
 });

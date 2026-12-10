@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { introspect } from "./introspect.mjs";
 
 config({ path: process.env.DOTENV_PATH ?? ".env.local", quiet: true });
-const file = "contracts/pds-schema-v2.json";
+const file = "contracts/pds-schema-v3.json";
 const contract = JSON.parse(fs.readFileSync(file, "utf8"));
 const actual = await introspect(process.env.DATABASE_URL);
 
@@ -19,7 +19,7 @@ if (process.argv.includes("--write")) {
 } else {
   const strip = (t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "description"))]));
   if (!isDeepStrictEqual(strip(contract.tables), actual)) {
-    console.error("contract mismatch: contracts/pds-schema-v2.json tables differ from the database");
+    console.error("contract mismatch: contracts/pds-schema-v3.json tables differ from the database");
     process.exit(1);
   }
   console.log("contract matches database");

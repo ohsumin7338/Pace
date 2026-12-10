@@ -17,7 +17,7 @@ import { notFound } from "./errors";
 
 export type { Metric };
 const { tasks, plans, executionLogs } = schema;
-export const SCHEMA_VERSION = "2.0.0";
+export const SCHEMA_VERSION = "3.0.0";
 
 export type Scope = {
   planId: string | null;
@@ -29,14 +29,15 @@ export type Scope = {
   conditions: string[];
 };
 
-async function loadScope(q: StatsQuery, today: string, db: DbOrTx) {
+async function loadScope(userId: string, q: StatsQuery, today: string, db: DbOrTx) {
   let planTitle: string | null = null;
   if (q.planId) {
-    const [p] = await db.select({ title: plans.title }).from(plans).where(eq(plans.id, q.planId));
+    const [p] = await db.select({ title: plans.title }).from(plans).where(and(eq(plans.id, q.planId), eq(plans.userId, userId)));
     if (!p) throw notFound("계획");
     planTitle = p.title;
   }
-  const where: SQL[] = [isNull(tasks.deletedAt)];
+  // 집계·근거는 세션 사용자의 기록만
+  const where: SQL[] = [eq(tasks.userId, userId), isNull(tasks.deletedAt)];
   if (q.planId) where.push(eq(tasks.planId, q.planId));
   if (q.from) where.push(sql`${tasks.dueDate} >= ${q.from}`);
   if (q.to) where.push(sql`${tasks.dueDate} <= ${q.to}`);
@@ -52,7 +53,7 @@ async function loadScope(q: StatsQuery, today: string, db: DbOrTx) {
       priority: tasks.priority,
     })
     .from(tasks)
-    .innerJoin(plans, eq(plans.id, tasks.planId))
+    .innerJoin(plans, and(eq(plans.id, tasks.planId), eq(plans.userId, tasks.userId)))
     .where(and(...where))
     .orderBy(asc(tasks.dueDate), asc(tasks.createdAt), asc(tasks.id));
   const ids = taskRows.map((t) => t.id);
@@ -60,7 +61,7 @@ async function loadScope(q: StatsQuery, today: string, db: DbOrTx) {
     ? await db
         .select()
         .from(executionLogs)
-        .where(and(inArray(executionLogs.taskId, ids), isNull(executionLogs.deletedAt)))
+        .where(and(eq(executionLogs.userId, userId), inArray(executionLogs.taskId, ids), isNull(executionLogs.deletedAt)))
         .orderBy(asc(executionLogs.startedAt), asc(executionLogs.id))
     : [];
   const logs: AggLog[] = logRows.map((l) => ({
@@ -94,11 +95,11 @@ async function loadScope(q: StatsQuery, today: string, db: DbOrTx) {
   return { scope, tasks: taskRows as AggTask[], logs };
 }
 
-export async function getStats(raw: unknown, opts: { today?: string; db?: DbOrTx } = {}) {
+export async function getStats(userId: string, raw: unknown, opts: { today?: string; db?: DbOrTx } = {}) {
   const q = statsQuerySchema.parse(raw);
   const today = opts.today ?? todayKst();
   const db = opts.db ?? getDb();
-  const { scope, tasks: t, logs } = await loadScope(q, today, db);
+  const { scope, tasks: t, logs } = await loadScope(userId, q, today, db);
   const facts = computeFacts(t, logs, today);
   const metrics = computeMetrics(facts);
   const ids = new Set(facts.map((f) => f.id));
@@ -146,13 +147,13 @@ export const METRIC_RULE: Record<Metric, string> = {
 };
 
 /** 집계 근거: getStats 와 같은 원본·같은 규칙으로 해당 지표를 구성한 기록만 반환 */
-export async function getEvidence(metricRaw: string, raw: unknown, opts: { today?: string; db?: DbOrTx } = {}) {
+export async function getEvidence(userId: string, metricRaw: string, raw: unknown, opts: { today?: string; db?: DbOrTx } = {}) {
   const metric = (METRICS as readonly string[]).includes(metricRaw) ? (metricRaw as Metric) : null;
   if (!metric) throw notFound("지표");
   const q = statsQuerySchema.parse(raw);
   const today = opts.today ?? todayKst();
   const db = opts.db ?? getDb();
-  const { scope, tasks: t, logs } = await loadScope(q, today, db);
+  const { scope, tasks: t, logs } = await loadScope(userId, q, today, db);
   const facts = computeFacts(t, logs, today);
   const metrics = computeMetrics(facts);
   const ids = new Set(facts.map((f) => f.id));

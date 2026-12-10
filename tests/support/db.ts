@@ -11,7 +11,7 @@ export function assertTestDb() {
 export async function truncateAll() {
   assertTestDb();
   await getDb().execute(
-    sql`truncate table idempotency_keys, task_completions, execution_logs, task_tags, tags, reviews, tasks, plan_revisions, plans restart identity cascade`,
+    sql`truncate table observation_rule_changes, daily_observations, observation_runs, idempotency_keys, task_completions, execution_logs, task_tags, tags, reviews, tasks, plan_revisions, plans, sessions, accounts, verifications, rate_limits, users restart identity cascade`,
   );
 }
 

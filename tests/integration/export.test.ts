@@ -10,10 +10,16 @@ import * as completeRoute from "@/app/api/tasks/[id]/complete/route";
 import * as reviewsRoute from "@/app/api/reviews/route";
 import * as exportRoute from "@/app/api/export/route";
 import * as healthRoute from "@/app/api/health/route";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, truncateAll } from "../support/db";
 
-beforeEach(truncateAll);
+let me: TestUser;
+beforeEach(async () => {
+  await truncateAll();
+  me = await signUp("me");
+  setActor(me);
+});
 
 describe("export", () => {
   it("C36: 모든 테이블을 하나의 파싱 가능한 JSON 으로 내보내고 DB 행과 일치한다", async () => {
@@ -31,7 +37,7 @@ describe("export", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("content-disposition")).toMatch(/attachment; filename="pace-export-\d{4}-\d{2}-\d{2}\.json"/);
     const data = JSON.parse(r.text);
-    expect(data.schemaVersion).toBe("2.0.0");
+    expect(data.schemaVersion).toBe("3.0.0");
     expect(data.timezone.display).toBe("Asia/Seoul");
     for (const [table, key] of [
       ["plans", "plans"],
@@ -75,7 +81,7 @@ describe("security", () => {
     expect(r.text).not.toMatch(/select|insert|stack|postgres|at \w+ \(/i);
     const big = await call(plansRoute.POST, { body: { ...basePlan, description: "x".repeat(40000) } });
     expect(big.status).toBe(413);
-    const notJson = await exportRoute.GET(new Request("http://localhost/api/export"), { params: Promise.resolve({}) });
-    expect(notJson.status).toBe(200);
+    const ok = await call(exportRoute.GET);
+    expect(ok.status).toBe(200);
   });
 });

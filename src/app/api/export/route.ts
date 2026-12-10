@@ -1,14 +1,14 @@
 import { exportAll } from "@/server/export";
-import { handler } from "@/server/http";
+import { authed } from "@/server/http";
 import { todayKst } from "@/lib/time";
 
-export const GET = handler(async () => {
-  const data = await exportAll();
+// 본인 데이터만: 범위는 세션 사용자로 서버가 결정
+export const GET = authed(async (_req, _p, user) => {
+  const data = await exportAll(user.id);
   return new Response(JSON.stringify(data, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="pace-export-${todayKst()}.json"`,
-      "Cache-Control": "no-store",
     },
   });
 });

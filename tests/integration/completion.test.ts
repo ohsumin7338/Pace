@@ -6,7 +6,8 @@ import * as tasksRoute from "@/app/api/tasks/route";
 import * as completeRoute from "@/app/api/tasks/[id]/complete/route";
 import * as uncompleteRoute from "@/app/api/tasks/[id]/uncomplete/route";
 import { getStats } from "@/server/stats";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, count, truncateAll } from "../support/db";
 
 let planId: string;
@@ -15,10 +16,13 @@ const complete = (key: string, expectedCycle: number, extra: Record<string, unkn
   call(completeRoute.POST, { params: { id: taskId }, headers: { "idempotency-key": key }, body: { expectedCycle, ...extra } });
 const uncomplete = (key: string, expectedCycle: number) =>
   call(uncompleteRoute.POST, { params: { id: taskId }, headers: { "idempotency-key": key }, body: { expectedCycle } });
-const completedCount = async () => (await getStats({ planId })).metrics.completedCount;
+const completedCount = async () => (await getStats(me.id, { planId })).metrics.completedCount;
 
+let me: TestUser;
 beforeEach(async () => {
   await truncateAll();
+  me = await signUp("me");
+  setActor(me);
   planId = (await call(plansRoute.POST, { body: basePlan })).json.id;
   taskId = (await call(tasksRoute.POST, { body: { planId, title: "중복 완료 대상", priority: "high", estimatedMinutes: 30 } })).json.id;
 });

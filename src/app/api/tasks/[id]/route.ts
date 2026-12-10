@@ -2,16 +2,16 @@ import { z } from "zod";
 import { zUuid } from "@/lib/validation";
 import { deleteTask, getTask, updateTask } from "@/server/tasks";
 import { listLogs } from "@/server/logs";
-import { handler, readJson } from "@/server/http";
+import { authed, readJson } from "@/server/http";
 
 type P = { id: string };
-export const GET = handler<P>(async (_req, { id }) => {
+export const GET = authed<P>(async (_req, { id }, user) => {
   const tid = zUuid.parse(id);
-  const detail = await getTask(tid);
-  return { ...detail, logs: await listLogs({ taskId: tid }) };
+  const detail = await getTask(user.id, tid);
+  return { ...detail, logs: await listLogs(user.id, { taskId: tid }) };
 });
-export const PATCH = handler<P>(async (req, { id }) => updateTask(zUuid.parse(id), await readJson(req)));
-export const DELETE = handler<P>(async (req, { id }) => {
+export const PATCH = authed<P>(async (req, { id }, user) => updateTask(user.id, zUuid.parse(id), await readJson(req)));
+export const DELETE = authed<P>(async (req, { id }, user) => {
   const v = new URL(req.url).searchParams.get("expectedVersion");
-  return deleteTask(zUuid.parse(id), v === null ? undefined : z.coerce.number().int().min(1).parse(v));
+  return deleteTask(user.id, zUuid.parse(id), v === null ? undefined : z.coerce.number().int().min(1).parse(v));
 });

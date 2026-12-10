@@ -1,32 +1,71 @@
 import "server-only";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { SCHEMA_VERSION } from "./stats";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /**
- * 전체 데이터 내보내기 (단일 JSON). 접속 문자열·환경변수·비밀값은 포함하지 않습니다.
- * 한 번의 REPEATABLE READ 읽기 전용 트랜잭션으로 읽어 테이블 간 스냅샷이 일관됩니다.
+ * 본인 데이터 전체 내보내기 (단일 JSON). 범위는 서버가 세션에서 확인한 userId 로만 정한다.
+ * 비밀번호·해시·세션·토큰·접속 문자열·환경변수·다른 사용자 데이터는 포함하지 않는다.
+ * 한 번의 REPEATABLE READ 읽기 전용 트랜잭션으로 읽어 테이블 간 스냅샷이 일관된다.
  */
-export async function exportAll() {
+export async function exportAll(userId: string) {
   const db = getDb();
   return db.transaction(
     async (tx) => {
-      const [plans, revisions, tasks, tags, taskTags, logs, completions, reviews] = await Promise.all([
-        tx.select().from(schema.plans).orderBy(asc(schema.plans.createdAt), asc(schema.plans.id)),
-        tx.select().from(schema.planRevisions).orderBy(asc(schema.planRevisions.planId), asc(schema.planRevisions.revision)),
-        tx.select().from(schema.tasks).orderBy(asc(schema.tasks.createdAt), asc(schema.tasks.id)),
-        tx.select().from(schema.tags).orderBy(asc(schema.tags.name)),
-        tx.select().from(schema.taskTags).orderBy(asc(schema.taskTags.taskId), asc(schema.taskTags.tagId)),
-        tx.select().from(schema.executionLogs).orderBy(asc(schema.executionLogs.startedAt), asc(schema.executionLogs.id)),
-        tx.select().from(schema.taskCompletions).orderBy(asc(schema.taskCompletions.taskId), asc(schema.taskCompletions.cycle)),
-        tx.select().from(schema.reviews).orderBy(asc(schema.reviews.createdAt), asc(schema.reviews.id)),
+      const [userRows, plans, revisions, tasks, tags, taskTags, logs, completions, reviews, runs, days, ruleChanges] = await Promise.all([
+        tx
+          .select({ id: schema.users.id, name: schema.users.name, email: schema.users.email, createdAt: schema.users.createdAt })
+          .from(schema.users)
+          .where(eq(schema.users.id, userId)),
+        tx.select().from(schema.plans).where(eq(schema.plans.userId, userId)).orderBy(asc(schema.plans.createdAt), asc(schema.plans.id)),
+        tx
+          .select()
+          .from(schema.planRevisions)
+          .where(eq(schema.planRevisions.userId, userId))
+          .orderBy(asc(schema.planRevisions.planId), asc(schema.planRevisions.revision)),
+        tx.select().from(schema.tasks).where(eq(schema.tasks.userId, userId)).orderBy(asc(schema.tasks.createdAt), asc(schema.tasks.id)),
+        tx.select().from(schema.tags).where(eq(schema.tags.userId, userId)).orderBy(asc(schema.tags.name)),
+        tx
+          .select()
+          .from(schema.taskTags)
+          .where(eq(schema.taskTags.userId, userId))
+          .orderBy(asc(schema.taskTags.taskId), asc(schema.taskTags.tagId)),
+        tx
+          .select()
+          .from(schema.executionLogs)
+          .where(eq(schema.executionLogs.userId, userId))
+          .orderBy(asc(schema.executionLogs.startedAt), asc(schema.executionLogs.id)),
+        tx
+          .select()
+          .from(schema.taskCompletions)
+          .where(eq(schema.taskCompletions.userId, userId))
+          .orderBy(asc(schema.taskCompletions.taskId), asc(schema.taskCompletions.cycle)),
+        tx.select().from(schema.reviews).where(eq(schema.reviews.userId, userId)).orderBy(asc(schema.reviews.createdAt), asc(schema.reviews.id)),
+        tx
+          .select()
+          .from(schema.observationRuns)
+          .where(eq(schema.observationRuns.userId, userId))
+          .orderBy(asc(schema.observationRuns.startedAt)),
+        tx
+          .select()
+          .from(schema.dailyObservations)
+          .where(eq(schema.dailyObservations.userId, userId))
+          .orderBy(asc(schema.dailyObservations.runId), asc(schema.dailyObservations.dayNumber)),
+        tx
+          .select()
+          .from(schema.observationRuleChanges)
+          .where(eq(schema.observationRuleChanges.userId, userId))
+          .orderBy(asc(schema.observationRuleChanges.changedAt)),
       ]);
+      const u = userRows[0];
       return {
         format: "pace-export",
+        scope: "본인 계정 데이터만 포함 (비밀번호·해시·세션·토큰·비밀키 제외)",
+        account: u ? { id: u.id, name: u.name, email: u.email, created_at: iso(u.createdAt) } : null,
         schemaVersion: SCHEMA_VERSION,
-        schemaContract: "contracts/pds-schema-v2.json",
+        schemaContract: "contracts/pds-schema-v3.json",
         exportedAt: new Date().toISOString(),
         timezone: { storage: "UTC (timestamptz)", display: "Asia/Seoul", dateColumns: "date (Asia/Seoul calendar day)" },
         units: { estimated_minutes: "minute (integer)", actual_minutes: "minute (integer, floor((ended_at-started_at)/60s) - break_minutes)" },
@@ -47,6 +86,9 @@ export async function exportAll() {
           execution_logs_deleted: logs.filter((l) => l.deletedAt).length,
           task_completions: completions.length,
           reviews: reviews.length,
+          observation_runs: runs.length,
+          daily_observations: days.length,
+          observation_rule_changes: ruleChanges.length,
         },
         data: {
           plans: plans.map((p) => ({
@@ -136,6 +178,55 @@ export async function exportAll() {
             next_plan_id: r.nextPlanId,
             created_at: iso(r.createdAt),
             updated_at: iso(r.updatedAt),
+          })),
+          observation_runs: runs.map((r) => ({
+            id: r.id,
+            question: r.question,
+            metric_name: r.metricName,
+            unit: r.unit,
+            metric_formula: r.metricFormula,
+            missing_policy: r.missingPolicy,
+            duplicate_policy: r.duplicatePolicy,
+            outlier_policy: r.outlierPolicy,
+            rounding_policy: r.roundingPolicy,
+            week_start_day: r.weekStartDay,
+            timezone: r.timezone,
+            rule_before: r.ruleBefore,
+            rule_after: r.ruleAfter,
+            after_max_ratio: r.afterMaxRatio === null ? null : Number(r.afterMaxRatio),
+            status: r.status,
+            started_at: iso(r.startedAt),
+            start_date: r.startDate,
+          })),
+          daily_observations: days.map((d) => ({
+            id: d.id,
+            run_id: d.runId,
+            day_number: d.dayNumber,
+            observed_date: d.observedDate,
+            rule_version: d.ruleVersion,
+            available_minutes: d.availableMinutes,
+            planned_minutes: d.plannedMinutes,
+            plan_snapshot: d.planSnapshot,
+            source_task_ids: d.sourceTaskIds,
+            status: d.status,
+            actual_minutes: d.actualMinutes,
+            metric_value: d.metricValue,
+            source_execution_log_ids: d.sourceExecutionLogIds,
+            actual_snapshot: d.actualSnapshot,
+            confirmed_no_work: d.confirmedNoWork,
+            notes: d.notes,
+            planned_at: iso(d.plannedAt),
+            recorded_at: iso(d.recordedAt),
+          })),
+          observation_rule_changes: ruleChanges.map((c) => ({
+            id: c.id,
+            run_id: c.runId,
+            before_rule: c.beforeRule,
+            after_rule: c.afterRule,
+            reason: c.reason,
+            day1_record_id: c.day1RecordId,
+            day2_record_id: c.day2RecordId,
+            changed_at: iso(c.changedAt),
           })),
         },
       };

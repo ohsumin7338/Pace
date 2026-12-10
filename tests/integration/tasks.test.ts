@@ -7,7 +7,8 @@ import * as taskRoute from "@/app/api/tasks/[id]/route";
 import * as completeRoute from "@/app/api/tasks/[id]/complete/route";
 import * as uncompleteRoute from "@/app/api/tasks/[id]/uncomplete/route";
 import { listTasks } from "@/server/tasks";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, count, truncateAll } from "../support/db";
 
 let planId: string;
@@ -20,8 +21,11 @@ const mk = async (over: Record<string, unknown> = {}) => {
   return r.json;
 };
 
+let me: TestUser;
 beforeEach(async () => {
   await truncateAll();
+  me = await signUp("me");
+  setActor(me);
   planId = (await call(plansRoute.POST, { body: basePlan })).json.id;
   plan2 = (await call(plansRoute.POST, { body: { ...basePlan, title: "두 번째 계획" } })).json.id;
 });
@@ -70,7 +74,7 @@ describe("tasks CRUD", () => {
     expect(d.status).toBe(200);
     expect(await count("tasks", "deleted_at is not null")).toBe(1);
     expect((await call(taskRoute.GET, { params: { id: t.id } })).status).toBe(404);
-    expect((await listTasks({})).items).toHaveLength(0);
+    expect((await listTasks(me.id, {})).items).toHaveLength(0);
     expect((await call(taskRoute.DELETE, { method: "DELETE", params: { id: t.id } })).status).toBe(404);
   });
 });
@@ -84,39 +88,39 @@ describe("search / filter / sort", () => {
   });
 
   it("C18: 제목·설명·태그로 검색하고 LIKE 특수문자를 문자 그대로 취급한다", async () => {
-    expect((await listTasks({ q: "알고리즘" })).items.map((t) => t.title)).toEqual(["알고리즘 문제 풀이"]);
-    expect((await listTasks({ q: "토익" })).items.map((t) => t.title)).toEqual(["영어 단어"]);
-    expect((await listTasks({ q: "코딩" })).items).toHaveLength(2);
-    expect((await listTasks({ q: "50%" })).items.map((t) => t.title)).toEqual(["회의록 정리"]);
-    expect((await listTasks({ q: "%" })).items).toHaveLength(1);
+    expect((await listTasks(me.id, { q: "알고리즘" })).items.map((t) => t.title)).toEqual(["알고리즘 문제 풀이"]);
+    expect((await listTasks(me.id, { q: "토익" })).items.map((t) => t.title)).toEqual(["영어 단어"]);
+    expect((await listTasks(me.id, { q: "코딩" })).items).toHaveLength(2);
+    expect((await listTasks(me.id, { q: "50%" })).items.map((t) => t.title)).toEqual(["회의록 정리"]);
+    expect((await listTasks(me.id, { q: "%" })).items).toHaveLength(1);
   });
 
   it("C19: 계획·상태·우선순위·태그·마감일·지연 여부로 필터링한다", async () => {
-    expect((await listTasks({ planId: plan2 })).items.map((t) => t.title)).toEqual(["운동"]);
-    expect((await listTasks({ priority: "high" })).items).toHaveLength(1);
-    expect((await listTasks({ tag: "팀" })).items.map((t) => t.title)).toEqual(["회의록 정리"]);
-    expect((await listTasks({ status: "todo" })).items).toHaveLength(4);
-    expect((await listTasks({ dueFrom: "2026-12-06", dueTo: "2026-12-31" })).items.map((t) => t.title)).toEqual(["운동", "영어 단어"]);
-    const overdue = await listTasks({ overdue: "true" }, { today: "2026-12-09" });
+    expect((await listTasks(me.id, { planId: plan2 })).items.map((t) => t.title)).toEqual(["운동"]);
+    expect((await listTasks(me.id, { priority: "high" })).items).toHaveLength(1);
+    expect((await listTasks(me.id, { tag: "팀" })).items.map((t) => t.title)).toEqual(["회의록 정리"]);
+    expect((await listTasks(me.id, { status: "todo" })).items).toHaveLength(4);
+    expect((await listTasks(me.id, { dueFrom: "2026-12-06", dueTo: "2026-12-31" })).items.map((t) => t.title)).toEqual(["운동", "영어 단어"]);
+    const overdue = await listTasks(me.id, { overdue: "true" }, { today: "2026-12-09" });
     expect(overdue.items.map((t) => t.title)).toEqual(["알고리즘 문제 풀이"]); // 12-09 마감(오늘)은 지연 아님
-    expect((await listTasks({ overdue: "false" }, { today: "2026-12-09" })).items).toHaveLength(3);
+    expect((await listTasks(me.id, { overdue: "false" }, { today: "2026-12-09" })).items).toHaveLength(3);
   });
 
   it("C20: 화면에 표시한 기준대로 정렬하고 동점은 생성 순서·ID 로 안정적이다", async () => {
-    const byEst = await listTasks({ sort: "estimatedMinutes", order: "desc" });
+    const byEst = await listTasks(me.id, { sort: "estimatedMinutes", order: "desc" });
     expect(byEst.items.map((t) => t.estimatedMinutes)).toEqual([60, 60, 45, 20]);
     expect(byEst.items.slice(0, 2).map((t) => t.title)).toEqual(["알고리즘 문제 풀이", "회의록 정리"]);
-    const again = await listTasks({ sort: "estimatedMinutes", order: "desc" });
+    const again = await listTasks(me.id, { sort: "estimatedMinutes", order: "desc" });
     expect(again.items.map((t) => t.id)).toEqual(byEst.items.map((t) => t.id));
-    const due = await listTasks({ sort: "dueDate", order: "asc" });
+    const due = await listTasks(me.id, { sort: "dueDate", order: "asc" });
     expect(due.items.map((t) => t.dueDate)).toEqual(["2026-12-05", "2026-12-09", "2026-12-20", null]);
-    const dueDesc = await listTasks({ sort: "dueDate", order: "desc" });
+    const dueDesc = await listTasks(me.id, { sort: "dueDate", order: "desc" });
     expect(dueDesc.items.map((t) => t.dueDate)).toEqual(["2026-12-20", "2026-12-09", "2026-12-05", null]);
-    const pr = await listTasks({ sort: "priority", order: "desc" });
+    const pr = await listTasks(me.id, { sort: "priority", order: "desc" });
     expect(pr.items.map((t) => t.priority)).toEqual(["high", "medium", "medium", "low"]);
-    const title = await listTasks({ sort: "title", order: "asc" });
+    const title = await listTasks(me.id, { sort: "title", order: "asc" });
     expect(title.items.map((t) => t.title)).toEqual([...title.items.map((t) => t.title)].sort());
-    const created = await listTasks({ sort: "createdAt", order: "desc" });
+    const created = await listTasks(me.id, { sort: "createdAt", order: "desc" });
     expect(created.items[0].title).toBe("운동");
   });
 

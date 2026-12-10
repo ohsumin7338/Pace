@@ -1,5 +1,5 @@
 import { createPlan, listPlans } from "@/server/plans";
-import { handler, json, readJson } from "@/server/http";
+import { authed, json, readJson } from "@/server/http";
 
-export const GET = handler(async () => ({ items: await listPlans() }));
-export const POST = handler(async (req) => json(await createPlan(await readJson(req)), 201));
+export const GET = authed(async (_req, _p, user) => ({ items: await listPlans(user.id) }));
+export const POST = authed(async (req, _p, user) => json(await createPlan(user.id, await readJson(req)), 201));

@@ -11,17 +11,23 @@ const patterns = [
   ["NEXT_PUBLIC database var", /NEXT_PUBLIC_[A-Z_]*(DATABASE|DB_|PG|SECRET|PASSWORD)/],
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ["generic api key", /(api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/i],
+  // T07 인증: 비밀키 대입, 저장된 비밀번호 해시(salt:key), 세션 쿠키 값
+  ["BETTER_AUTH_SECRET value", /BETTER_AUTH_SECRET\s*[:=]\s*["']?[A-Za-z0-9_\-+/=]{16,}/],
+  ["scrypt password hash", /\b[0-9a-f]{32}:[0-9a-f]{128}\b/],
+  ["session cookie value", /session_token=[A-Za-z0-9._%\-]{20,}/],
 ];
 // 실제 비밀값이 아닌 것이 확실한 자리표시자만 허용:
 // 문서 예시 USER:PASSWORD, 이력 정리 치환값 REDACTED_*, 접속 실패 테스트용 가짜 값 wrong-secret-pw
 const PLACEHOLDER = /postgres(?:ql)?:\/\/[^\s:"'`]+:(?:PASSWORD|REDACTED_[A-Z_]*|wrong-secret-pw)@/gi;
+const HASH_EVIDENCE_FILE = "docs/evidence/t07-test-env/security-http-evidence.md";
 const scrub = (t) => t.replace(PLACEHOLDER, "postgres://<placeholder>@");
 const env = {};
 for (const f of [".env", ".env.local", ".env.test", ".env.production", ".env.production.local"]) {
   if (!fs.existsSync(f)) continue;
   for (const line of fs.readFileSync(f, "utf8").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+)\s*$/);
-    if (m && m[2].length >= 8) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    // 공개 주소(BETTER_AUTH_URL)는 비밀값이 아니므로 원문 비교에서 제외
+    if (m && m[2].length >= 8 && m[1] !== "BETTER_AUTH_URL") env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 }
 // 실제 .env 값(원문)이 다른 파일에 그대로 들어가 있는지도 검사 (로컬 전용 테스트 비밀번호 포함)
@@ -61,7 +67,11 @@ for (const f of [...files, ...built]) {
     continue;
   }
   const clean = scrub(text);
-  for (const [name, re] of patterns) if (re.test(clean)) findings.push([f, name]);
+  for (const [name, re] of patterns) {
+    // C103 공식 증거: 일회성 테스트 계정(검증 후 삭제)의 해시만 이 파일 하나에 허용
+    if (name === "scrypt password hash" && f.replace(/\\/g, "/") === HASH_EVIDENCE_FILE) continue;
+    if (re.test(clean)) findings.push([f, name]);
+  }
   for (const [name, v] of literalSecrets) if (text.includes(v)) findings.push([f, name]);
 }
 // --history: Git 이력 전체(모든 커밋의 변경 내용)도 같은 기준으로 검사

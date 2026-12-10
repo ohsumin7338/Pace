@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import "server-only";
 import { NextResponse } from "next/server";
 import { AppError, toErrorBody } from "./errors";
+import { requireApiUser, type SessionUser } from "./session";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 
@@ -64,8 +65,37 @@ export function handler<P = Record<string, string>>(fn: (req: Request, params: P
   };
 }
 
+/** 사용자별 응답: 공유 캐시에 저장하지 않음 */
+export const PRIVATE_HEADERS = { "Cache-Control": "private, no-store", Vary: "Cookie" } as const;
+
+/**
+ * 보호된 API: 1) 세션 확인(없으면 401) 2) 서버가 확인한 user 를 핸들러에 전달.
+ * 핸들러는 URL·쿼리·헤더·본문의 사용자 값이 아니라 이 user.id 로만 소유권을 판단한다.
+ */
+export function authed<P = Record<string, string>>(
+  fn: (req: Request, params: P, user: SessionUser) => Promise<Response | unknown>,
+) {
+  return async (req: Request, ctx: Ctx<P>) => {
+    try {
+      rateLimit(req);
+      const user = await requireApiUser(req);
+      const params = ctx?.params ? await ctx.params : ({} as P);
+      const out = await fn(req, params, user);
+      if (out instanceof Response) {
+        for (const [k, v] of Object.entries(PRIVATE_HEADERS)) out.headers.set(k, v);
+        return out;
+      }
+      return NextResponse.json(out, { headers: PRIVATE_HEADERS });
+    } catch (e) {
+      unstable_rethrow(e);
+      const { status, body } = toErrorBody(e);
+      return NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
+    }
+  };
+}
+
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
-  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
+  return NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store", ...headers } });
 }
 
 export function searchParamsObject(req: Request): Record<string, string> {

@@ -6,13 +6,17 @@ import * as tasksRoute from "@/app/api/tasks/route";
 import * as logsRoute from "@/app/api/logs/route";
 import * as logRoute from "@/app/api/logs/[id]/route";
 import * as stopRoute from "@/app/api/logs/[id]/stop/route";
-import { call } from "../support/api";
+import { call, setActor } from "../support/api";
+import { signUp, type TestUser } from "../support/auth";
 import { basePlan, count, truncateAll } from "../support/db";
 
 let planId: string;
 let taskId: string;
+let me: TestUser;
 beforeEach(async () => {
   await truncateAll();
+  me = await signUp("me");
+  setActor(me);
   planId = (await call(plansRoute.POST, { body: basePlan })).json.id;
   taskId = (await call(tasksRoute.POST, { body: { planId, title: "실행 대상", priority: "high", estimatedMinutes: 30 } })).json.id;
 });
