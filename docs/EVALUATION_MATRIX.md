@@ -1,67 +1,83 @@
-# 평가 기준 대응표
+# T07 평가 기준 대응표
 
-> CARD 1~5 공식 가이드 원본이 첨부되지 않아 **작업 지시문에 인용된 ID 만** 적었습니다(근거: [REQUIREMENTS.md](REQUIREMENTS.md) §2). 공식 문구와 대조 후 수정해야 합니다.
->
-> 결과 표기
-> - PASS: 자동 테스트로 확인(로컬 테스트 DB, 테스트 데이터)
-> - NOT_RUN: 아직 확인할 수 없음(배포·실제 데이터·사용자 작성 필요)
-> - FAIL: 실패
->
-> 증거 이미지 `docs/evidence/test-env/` 는 **테스트 데이터 화면**입니다.
+상태: **PASS(로컬)** = 로컬 테스트 환경에서 실제로 확인 · **대기** = 배포·이관·5일 관찰·학생 작성이 남음. 운영에서 확인하기 전에는 PASS(운영)로 적지 않습니다.
+기준 원문: [T07_REQUIREMENTS.md](T07_REQUIREMENTS.md). T06 대응표: [t06/EVALUATION_MATRIX.md](t06/EVALUATION_MATRIX.md).
 
-| ID | 기능 | 주요 파일 | 테스트 | 결과 | 증거 |
-|---|---|---|---|---|---|
-| C01 | 로그인 없는 공개 접근 | 인증 코드 없음 | 쿠키 없는 HTTP 요청으로 결과물·소스 URL 확인 (2026-12-09) | PASS — 결과물 200, GitHub 소스 200. 시크릿 창 육안 확인은 제출 전 권장 | https://pace-silk-xi.vercel.app , https://github.com/ohsumin7338/Pace |
-| C04~C07 | 계획 기간·우선순위·성공 기준·예상 시간 저장 | `src/server/plans.ts`, `migrations/0001_init.sql` | `plans.test.ts` C04~C07, E2E C04~C08 | PASS | `02-plan-original-vs-current.png` |
-| C08 | 수정 2회 후 최초 계획 보존 | `plan_revisions` + 트리거, `src/app/plans/[id]/page.tsx` | `plans.test.ts` C08 ×2, E2E | PASS | `02-plan-original-vs-current.png` |
-| C09~C17 | 할 일 생성·수정·완료·취소·삭제·마감일·우선순위·태그·예상 시간 | `src/server/tasks.ts`, `src/app/tasks/**` | `tasks.test.ts`, E2E C09~C20 | PASS | `03-tasks-sorted.png`, `04-tasks-kanban.png` |
-| C18 | 검색 | `listTasks` (SQL ILIKE, 이스케이프) | `tasks.test.ts` C18 | PASS | `03-tasks-sorted.png` |
-| C19 | 필터 | `listTasks` | `tasks.test.ts` C19 | PASS | `03-tasks-sorted.png` |
-| C20 | 표시 기준 정렬·동점 안정 | `listTasks` (보조 정렬 created_at, id), 정렬 상태 표시 | `tasks.test.ts` C20, E2E 새로고침 비교 | PASS | `03-tasks-sorted.png` |
-| C21 | 중복 완료 → 기록 1건 | `src/server/completion.ts`, 부분 UNIQUE, `idempotency_keys` | `completion.test.ts` 동시 ×10 (같은 키/다른 키), E2E 연속 클릭 | PASS | `05-duplicate-complete-one-record.png` |
-| C22 | 완료 수 정확히 +1 | 같음 + `stats.ts` | `stats.test.ts` "완료 수는 정확히 1 증가", E2E | PASS | `05-duplicate-complete-one-record.png` |
-| C23~C26 | 시작·종료·실제 시간·막힘 사유 저장 | `src/server/logs.ts`, 생성 컬럼 `actual_minutes` | `logs.test.ts` C23~C26, E2E | PASS | `06-execution-log.png` |
-| C27 | 원래 계획 값 유지 | 실행 기록은 다른 테이블만 변경 | `logs.test.ts` C27, E2E | PASS | `06-execution-log.png` |
-| C28~C32 | 집계 규칙 (계획·완료·지연·막힘·시간, 데이터 없음 0) | `src/lib/aggregate.ts`, `src/server/stats.ts` | `aggregate.test.ts`, `stats.test.ts` | PASS | `07-see-dashboard.png` |
-| C83 | 집계 값 클릭 → 정확한 근거 | `/see/evidence/[metric]`, `getEvidence` | `stats.test.ts` C83 (모든 지표), E2E | PASS | `08-evidence-actual.png`, `09-evidence-blocked.png` |
-| C33 | 개선점 → 다음 계획 DB 연결 | `reviews.next_plan_id`, `createPlan(fromReviewId)` | `stats.test.ts` 회고 연결, E2E C33 | PASS | `10-review-next-plan.png` |
-| C34 | 서버 DB 저장 | PostgreSQL(로컬) / Neon(운영) + Route Handlers | 전체 통합 테스트, 운영 `/api/health` | PASS — 로컬 테스트 DB, 운영 Neon 연결(`db: connected`). 운영 실제 기록 저장은 사용자 입력 후 확인 | — |
-| C35 | 새로고침·새 브라우저 동일 | 서버 렌더링, UTC 저장 + KST 표시 | E2E C35 (새 브라우저 컨텍스트) | PASS (로컬) — 배포본 NOT_RUN | — |
-| C36 | 전체 데이터 JSON 1개 + 원본 비교 | `src/server/export.ts`, `/api/export` | `export.test.ts` C36, E2E C36 | PASS | `export-sample.json` (테스트 데이터) |
-| C57 | 스크립트 문자열을 텍스트로 표시 | React 텍스트 렌더링, `react/no-danger` 오류 규칙 | `export.test.ts` C57, E2E C57 | PASS | `11-xss-rendered-as-text.png` |
-| C58 | 비밀값 원문 없음 | `.gitignore`, 서버 전용 환경변수(Sensitive), `scripts/check-secrets.mjs` | `npm run check:secrets`, `node scripts/check-secrets.mjs --history`, 운영 페이지 10개 + 브라우저 파일 19개 패턴 검사, GitHub 새 클론의 `git log -p` 검사 | PASS — 운영(Neon) 비밀값은 코드·이력·배포 파일 어디에도 없음. 초기 커밋에 있던 로컬 전용 DB 비밀번호는 교체로 무효화하고 이력에서 삭제(2026-12-09 강제 푸시, 새 클론 0건). **남은 점:** GitHub 는 고아가 된 옛 커밋을 커밋 주소로 한동안 보여 줌 → 완전 삭제는 GitHub 지원 요청 또는 저장소 재생성 필요 | — |
-| C59 | 짧은 확인 방법 4줄 | README | — | 작성 (배포 URL 반영) — 제출 문구는 사용자 확인 필요 | `README.md` |
-| C60 | AI와 내 판단 3줄 | README | — | 작성 — 사용자 요청으로 AI 가 대화·운영 데이터의 실제 사실을 근거로 초안 작성, 사용자가 확인 후 확정(2026-12-10) | `README.md` |
-| C78 | 실제 계획 1개 이상 | `/guide` | 운영 `/api/plans` 조회 (2026-12-10 3차) | PASS — 실제 계획 5개 | — |
-| C79 | 실제 할 일 5개 이상 | `/guide` | 운영 `/api/tasks` 조회 (2026-12-10 3차) | PASS — 실제 할 일 5개 | — |
-| C80 | 실행 기록 3개 이상 | `/guide` | 운영 `/api/logs` 조회 (2026-12-10 4차) | PASS — 실행 기록 5개, 중복 2건은 사용자가 정리함. 같은 시각 재저장은 서버가 `DUPLICATE_LOG` 로 거부(91ddd68 배포) | — |
-| C81 | 실제 데이터 기반 비영 집계 | `/see` | 운영 `/api/stats` 조회 (2026-12-10 5차), 할 일별 실제 시간 합 110+120+0+60+60 = 전체 350분 대조 | PASS — 할 일 5·완료 4·완료율 80%·예상 180분·실제 350분·차이 170분 | — |
-| C82 | 첫 화면 공식 공개 안내 | `src/components/PublicNotice.tsx` | E2E C82 (문구 정확히 일치) | PASS | `01-dashboard-empty.png` |
+## 카드 1. 인증 구현 방식
 
-## 운영 배포 확인 (2026-12-09)
+| ID | 근거 | 상태 |
+|---|---|---|
+| C91 | AUTH_IMPLEMENTATION ① — 라이브러리, Better Auth | PASS(로컬) |
+| C92 | ① 버전 1.7.30 (`package.json` 고정) | PASS(로컬) |
+| C93 | ② 직접 구현·인증 서비스·Auth.js 를 고르지 않은 이유 | PASS(로컬) |
+| C94 | 가입 화면 → 계정 생성 (E2E T07-C104 가입 단계, security.test.ts) | PASS(로컬) / 운영 대기 |
+| C95 | 로그인 (E2E T07-C92) | PASS(로컬) / 운영 대기 |
+| C96 | 로그아웃 (E2E T07-C92, evidence ②) | PASS(로컬) / 운영 대기 |
+| C97 | 비로그인으로 자료 화면 9개 → /login (E2E T07-C94) | PASS(로컬) / 운영 대기 |
+| C98 | 같은 이메일 재가입 거절 (security.test.ts) | PASS(로컬) |
+| C99 | 실패 문구 동일 (API 상태·본문 동일, 화면 문구 동일) | PASS(로컬) |
+| C100 | T06 확장(③), 본인 기록 이관 | 확장 PASS / **이관 대기(승인)** |
 
-| 항목 | 결과 |
-|---|---|
-| 배포 | Vercel Production `pace-silk-xi.vercel.app`, 빌드 로그 `[build-migrate] applied 0001_init.sql` |
-| `/api/health` | `{"ok":true,"db":"connected"}` |
-| 첫 화면 공식 문구 | 정확히 일치, 수정·삭제 안내 표시, 콘솔 오류 없음 |
-| 보안 헤더 | X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS |
-| 운영 데이터 | 비어 있음 (테스트 데이터 없음) |
-| 비밀값 | 운영 페이지·브라우저 파일에서 `postgres://`, `npg_`, `neondb_owner`, `DATABASE_URL` 등 0건 |
-| 오류 응답 | 잘못된 ID·JSON 에 내부 정보 없는 오류 코드 |
+## 카드 2. 비밀번호 저장
 
-## 최근 실행 결과
+| ID | 근거 | 상태 |
+|---|---|---|
+| C101 | scrypt (①) | PASS(로컬) |
+| C102 | 고른 이유 (②) | PASS(로컬) |
+| C103 | 일회성 계정 저장 모습 (evidence "비밀번호 저장 모습") | PASS(로컬) / 운영 화면 캡처는 선택 |
+| C104 | 같은 비밀번호 두 계정 다른 저장값 (evidence, security.test.ts) | PASS(로컬) |
+| C105 | 로그인 요청·응답에 원문 없음 (evidence "로그인 요청·응답") | PASS(로컬) / 운영 대기 |
+| C106 | 서버 로그·화면·응답에 원문 없음 — 앱 코드에 본문 로깅 없음, 응답 검사 | 응답 PASS(로컬) / 운영 로그 확인 대기 |
+| C107 | Better Auth 에 맡김 | PASS(로컬) |
 
-2026-12-09, Windows 11, 로컬 PostgreSQL 19 (테스트 DB)
+## 카드 3. 세션·토큰
 
-| 명령 | 결과 |
-|---|---|
-| `npm run typecheck` | 오류 0 |
-| `npm run lint` | 오류 0, 경고 0 |
-| `npx vitest run` | 11 파일, 61/61 통과 (중복 실행 기록 거부 테스트 추가) |
-| `npx playwright test` | 12/12 통과 (시스템 Chrome) — 비밀번호를 .env 로 옮긴 뒤 재실행에서도 12/12 |
-| `npm run contract:check` | contract matches database |
-| `npm run build` | 성공 |
-| `npm run check:secrets` | 소스 130 + 빌드 브라우저 파일 124, 비밀값 없음 (Git 저장소 없음 → Git 대상 목록 대신 폴더 탐색) |
+| ID | 근거 | 상태 |
+|---|---|---|
+| C108 | DB 서버 세션 (①) | PASS(로컬) |
+| C109 | evidence ② 로그인 200 ↔ 로그아웃 후 같은 요청 401 | PASS(로컬) / 운영 대기 |
+| C110 | 같은 `GET /api/plans`, 쿠키 같음, 로그아웃 여부만 다름 | PASS(로컬) / 운영 대기 |
+| C111 | 24시간, `Max-Age=86400`, `sessions.expires_at` | PASS(로컬) |
+| C112 | 쿠키로만 전달, URL·쿼리에 토큰 없음 | PASS(로컬) |
+| C113 | check:secrets(빌드된 브라우저 파일·Git 이력) | PASS(로컬) / Vercel 환경변수 설정 대기 |
+| C114 | 비밀번호 변경·로그아웃 뒤 401 | PASS(로컬) |
+| C115 | 증거의 쿠키 앞 6자 외 가림 | PASS(로컬) |
 
-참고: E2E 서버 로그의 hydration 경고는 Playwright 스크린샷이 커서를 숨기려고 넣는 `caret-color` 스타일 때문이며 앱 코드 문제가 아닙니다.
+## 카드 4. 접근 제어
+
+| ID | 근거 | 상태 |
+|---|---|---|
+| C116 | 계정 A·B 각각 자료 생성(비밀번호 미기재) | PASS(로컬) / 운영 대기 |
+| C117~C119 | evidence ③④⑤ 읽기·수정·삭제 404 | PASS(로컬) / 운영 대기 |
+| C120 | 반대 방향 B → A 404 | PASS(로컬) / 운영 대기 |
+| C121 | 404 (존재 숨김) — 정책 ACCESS_CONTROL_MATRIX | PASS(로컬) |
+| C122 | 거절 전후 B 건수·제목 같음, DB 지문 불변 | PASS(로컬) / 운영 대기 |
+| C123 | 쿼리·헤더 userId 무시, 본문 userId 400 | PASS(로컬) |
+| C124 | 비로그인 직접 요청 401 | PASS(로컬) / 운영 대기 |
+| C125 | 목록에 상대 자료 0건 | PASS(로컬) |
+| C126 | 거절 소스 위치 (③ 표) | PASS(로컬) |
+
+## 카드 5. 설명서·5일 사용
+
+| ID | 근거 | 상태 |
+|---|---|---|
+| C127 | 설명서 ①~⑥ 분리 | 작성됨 / ⑤ 학생 작성 대기 |
+| C128 | ③ 네 흐름 소스 경로 | PASS(로컬) |
+| C129 | ④ 다섯 쌍 | 로컬 PASS / 운영 기록 대기 |
+| C130 | ⑥ 7개 | 작성됨 |
+| C131 | 제출물 비밀값 없음 (check:secrets) | PASS(로컬) / 최종 제출문 검사 대기 |
+| C04~C06 | 질문·지표·단위 — 코드 고정 + DB 트리거 | 구현 PASS / **실제 1일차 대기** |
+| C07 | 서로 다른 실제 날짜 5일 | **대기 (실제 5일)** |
+| C08 | 같은 계산 규칙(서버 계산, 확정 후 수정 불가) | 구현 PASS / 실제 기록 대기 |
+| C23~C27 | 결측·중복·이상값·반올림·월요일 (OBSERVATION_PROTOCOL) | 구현 PASS |
+| C09~C12 | 규칙 변경 1회·시각·이유·1·2일차 가리킴 | 구현·테스트 PASS / **실제 대기** |
+| C13~C15 | 같은 지표·단위·계산 | 구현 PASS |
+| C132 | 합계·평균 = 손 계산 (테스트로 확인) | 구현 PASS / 실제 5일 손 계산 대기 |
+| C133 | 내 자료 JSON 한 파일 (E2E C36, export 테스트) | PASS(로컬) |
+| C134 | 계정 삭제 경고 문구 (E2E 화면 확인) | PASS(로컬) |
+| C03 | 첫 화면 로그인, 기록 비공개 | PASS(로컬) / 운영 대기 |
+| C39·C40 | 확인 방법 4줄, AI와 내 판단 3줄 | SUBMISSION_DRAFT 에 틀 / **학생 작성 대기** |
+| C46 | 비밀값 원문 없음 | PASS(로컬) |
+| C01 | 시크릿 창에서 결과물·소스 URL 열림 | 대기 (배포 후) |
+| C77 | 이어 쓴 T06: 01c124a (T06_BASELINE) | PASS |
+| C78 | t07 이력에 01c124a 조상 | PASS (`merge-base --is-ancestor`) |

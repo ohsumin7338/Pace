@@ -80,8 +80,15 @@ if (process.argv.includes("--history")) {
   try {
     log = execSync("git log -p --all --no-color", { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
   } catch {}
-  const cleanLog = scrub(log);
-  for (const [name, re] of patterns) if (re.test(cleanLog)) findings.push(["git history", name]);
+  // 파일별 변경 조각으로 나눠 검사(일회성 계정 해시 증거 파일만 해시 패턴 예외)
+  const chunks = scrub(log).split(/^diff --git /m);
+  for (const chunk of chunks) {
+    const evidence = chunk.startsWith(`a/${HASH_EVIDENCE_FILE} `);
+    for (const [name, re] of patterns) {
+      if (evidence && name === "scrypt password hash") continue;
+      if (re.test(chunk)) findings.push(["git history", name]);
+    }
+  }
   for (const [name, v] of literalSecrets) if (log.includes(v)) findings.push(["git history", name]);
   files.push("(git history)");
 }
