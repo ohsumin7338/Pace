@@ -1,6 +1,15 @@
 # 배포 (T07 — 새 Vercel 프로젝트 + 새 Neon DB)
 
-> **상태: 아직 배포하지 않음.** 아래 각 단계는 학생 승인 후 진행합니다. T06 배포 기록은 [t06/DEPLOYMENT.md](t06/DEPLOYMENT.md).
+> **상태 (2026-12-11): 1~5단계 완료.** 운영 주소 https://pace-t07.vercel.app · 6~7단계(본인 가입·이관, 운영 보안 확인)는 대기.
+
+## 배포 기록 (2026-12-11, 학생 승인)
+
+- Vercel 새 프로젝트 `pace-t07` 생성, Production Branch = `t07`. 가져오기 화면에서 첫 배포가 `main`(01c124a)으로 시작되어 DB 없이 빌드 실패(의도대로, 아무 DB 도 건드리지 않음).
+- Neon 새 DB `pace-t07-prod` (Free, iad1, Managed Better Auth 끔) → `pace-t07` **Production 에만** 연결. T06 `pace-prod` 는 연결하지 않음.
+- 환경변수(Production): `BETTER_AUTH_URL`(Config), `BETTER_AUTH_SECRET`(Secret, 학생이 직접 생성·입력 — 값은 어디에도 기록하지 않음), Neon 연동 변수.
+- `t07` f785fad 를 Production 으로 배포 → Ready. 빌드 로그: `[build-migrate] applied 0001_init.sql`, `applied 0002_auth_ownership.sql`, `migrations up to date`.
+- 확인: `GET /api/health` 200 `{"ok":true,"db":"connected"}` / `/` → 307 `/login` / 비로그인 `GET /api/plans`·`/api/account` 401 + `Cache-Control: private, no-store`, `Vary: Cookie` / 첫 화면 로그인 폼과 비공개 안내 표시.
+- T06 운영(https://pace-silk-xi.vercel.app) health 200 — 영향 없음. T06 배포 기록은 [t06/DEPLOYMENT.md](t06/DEPLOYMENT.md).
 
 ## 분리 원칙
 
