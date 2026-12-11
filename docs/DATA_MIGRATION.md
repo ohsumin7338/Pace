@@ -1,6 +1,6 @@
 # T06 → T07 데이터 이관 (T07-C100)
 
-> **상태: 스크립트 작성·테스트 완료, 실제 이관은 아직 하지 않음.** 운영 T07 DB 생성 → 학생 본인 가입 → 학생 승인 후 아래 순서로 실행합니다.
+> **상태 (2026-12-11): 이관 완료.** 학생 승인 후 학생이 본인 PC 에서 `--prod` 로 미리보기 → 적용을 실행했습니다(운영 DB 주소는 학생만 다룸). 결과는 아래 "이관 후 확인".
 
 ## 원칙
 
@@ -17,7 +17,7 @@
 | 형식 | `format: pace-export`, `schemaVersion: 2.0.0` |
 | 파일의 행 수 | plans 5, plan_revisions 6, tasks 5, tags 2, task_tags 4, execution_logs 8(삭제 표시 2 포함), task_completions 4, reviews 0 |
 
-> 내보낸 뒤 T06 운영에 새 기록을 넣었다면, 이관 직전에 T06 에서 다시 내보내 그 파일을 씁니다(학생 확인).
+> 이관 직전(2026-12-11) T06 운영 `GET /api/export` 를 다시 받아 비교 → 8개 표 모두 위 파일과 같음. 그래서 위 파일을 그대로 사용(다시 받은 사본은 비교 후 삭제).
 
 ## 스크립트가 하는 일
 
@@ -30,29 +30,31 @@
 ## 실행 순서 (승인 후)
 
 ```powershell
-# 1) 미리보기: 넣어 보고 검증한 뒤 전부 되돌림 (운영 T07 DB 접속 주소는 이 터미널 환경변수로만)
-$env:DATABASE_URL = "<T07 운영 DB 주소 — 문서·Git 에 적지 않음>"
-node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>"
+# 1) 미리보기: 넣어 보고 검증한 뒤 전부 되돌림.
+#    --prod: .env.local(로컬 DB)을 쓰지 않고 실행 중에 붙여 넣은 운영 DB 주소만 사용, neon.tech 가 아니면 중단
+node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>" --prod
 ```
 
 ```powershell
 # 2) 실제 이관 (한 트랜잭션)
-node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>" --apply
+node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>" --prod --apply
 ```
 
 ```powershell
 # 3) 문제가 있으면 되돌리기 — 파일에 있는 id 이면서 본인 소유인 행만 삭제
-node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>" --rollback
+node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 계정 이메일>" --prod --rollback
 ```
 
-## 이관 후 확인 (실행 후 결과를 여기에 기록)
+## 이관 후 확인 (2026-12-11)
 
 | 확인 | 결과 |
 |---|---|
-| 스크립트 verify: 테이블별 파일 = DB | _(이관 후 기록)_ |
-| 본인 로그인 후 계획 5개·최초 계획(revision 1) 보존 화면 | _(이관 후 기록)_ |
-| 다른 테스트 계정으로 같은 계획 id 접근 → 404 | _(이관 후 기록)_ |
-| 내 데이터 내보내기 파일의 행 수 = 원본 파일 행 수 | _(이관 후 기록)_ |
+| 처음 두 번의 미리보기 | 운영 DB 주소가 들어가지 않아 로컬 `pace_t07_dev` 로 실행 → "대상 계정 없음" 으로 즉시 중단, 변경 없음. 그래서 `--prod`(주소 직접 입력, neon.tech 아니면 중단) 추가 |
+| `--prod` 미리보기 | `mode: dry-run`, `committed: false`, 8개 표 모두 파일 = DB (plans 5, plan_revisions 6, tags 2, tasks 5, task_tags 4, execution_logs 8, task_completions 4, reviews 0) |
+| `--prod --apply` | `mode: apply`, `committed: true`, 8개 표 모두 파일 = DB (위와 같은 행 수) |
+| 다른 계정으로 같은 계획 id 접근 | `scripts/prod-check-migration.mjs`: 검증용 일회성 계정으로 이관된 계획 5개 `GET` → 모두 **404**, 그 계정 목록 0건·이관 id 없음, 비로그인 **401**. 검증 계정 삭제 200 → 같은 쿠키 401. 학생 자료에는 읽기 요청만 보냄 |
+| 본인 로그인 후 계획 5개·최초 계획(revision 1) 보존 화면 | _(학생 확인 대기)_ |
+| 내 데이터 내보내기 파일의 행 수 = 원본 파일 행 수 | _(학생 확인 대기)_ |
 
 ## 테스트 근거 (로컬)
 

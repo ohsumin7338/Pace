@@ -2,6 +2,7 @@
 //
 // 사용법 (DATABASE_URL = 대상 T07 DB, 출력에는 호스트/DB 이름만 표시):
 //   node scripts/import-t06.mjs --file <export.json> --email <본인 계정 이메일>             # 미리보기(dry-run): 넣어 보고 전부 되돌림
+//   ... --prod  : 운영 DB 주소를 실행 중에 직접 붙여 넣음(.env.local 무시, neon.tech 아니면 중단)
 //   node scripts/import-t06.mjs --file <export.json> --email <본인 계정 이메일> --apply     # 실제 이관 (한 트랜잭션)
 //   node scripts/import-t06.mjs --file <export.json> --email <본인 계정 이메일> --rollback  # 이관한 행만 되돌림 (파일의 id + 본인 user_id)
 //
@@ -129,6 +130,23 @@ if (isMain) {
   if (!file || !email) {
     console.error("usage: node scripts/import-t06.mjs --file <export.json> --email <email> [--apply | --rollback]");
     process.exit(2);
+  }
+  if (process.argv.includes("--prod")) {
+    // 운영 이관: .env.local(로컬 DB)을 쓰지 않고, 실행한 사람이 터미널에서 직접 붙여 넣은 주소만 사용.
+    // 주소는 화면·파일·로그에 남기지 않는다(호스트 이름만 출력).
+    const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin, output: process.stdout });
+    const answer = (await rl.question("T07 운영 DB 주소(DATABASE_URL_UNPOOLED)를 붙여 넣고 Enter: ")).trim();
+    rl.close();
+    process.stdout.write("\x1b[1A\x1b[2K"); // 붙여 넣은 줄을 화면에서 지움
+    let host = "";
+    try {
+      host = new URL(answer).hostname;
+    } catch {}
+    if (!host.endsWith(".neon.tech")) {
+      console.error("중단: Neon 운영 DB 주소(…neon.tech)가 아닙니다. 아무것도 바꾸지 않았습니다.");
+      process.exit(2);
+    }
+    process.env.DATABASE_URL = answer;
   }
   const url = new URL(process.env.DATABASE_URL);
   console.log(`target database: ${url.hostname}${url.pathname}`);
