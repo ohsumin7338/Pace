@@ -53,8 +53,8 @@ node scripts/import-t06.mjs --file "<T06 내보내기 파일>" --email "<본인 
 | `--prod` 미리보기 | `mode: dry-run`, `committed: false`, 8개 표 모두 파일 = DB (plans 5, plan_revisions 6, tags 2, tasks 5, task_tags 4, execution_logs 8, task_completions 4, reviews 0) |
 | `--prod --apply` | `mode: apply`, `committed: true`, 8개 표 모두 파일 = DB (위와 같은 행 수) |
 | 다른 계정으로 같은 계획 id 접근 | `scripts/prod-check-migration.mjs`: 검증용 일회성 계정으로 이관된 계획 5개 `GET` → 모두 **404**, 그 계정 목록 0건·이관 id 없음, 비로그인 **401**. 검증 계정 삭제 200 → 같은 쿠키 401. 학생 자료에는 읽기 요청만 보냄 |
-| 본인 로그인 후 계획 5개·최초 계획(revision 1) 보존 화면 | _(학생 확인 대기)_ |
-| 내 데이터 내보내기 파일의 행 수 = 원본 파일 행 수 | _(학생 확인 대기)_ |
+| 본인 로그인 후 계획 5개·최초 계획(revision 1) 보존 화면 | 학생이 운영 화면에서 확인(2026-12-11) |
+| 내 데이터 내보내기 파일의 행 수 = 원본 파일 행 수 | 선택 항목 — 미확인 |
 
 ## 테스트 근거 (로컬)
 
