@@ -81,7 +81,9 @@ if (process.argv.includes("--history")) {
     log = execSync("git log -p --all --no-color", { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
   } catch {}
   // 파일별 변경 조각으로 나눠 검사(일회성 계정 해시 증거 파일만 해시 패턴 예외)
-  const chunks = scrub(log).split(/^diff --git /m);
+  // c0d026f 의 이관 스크립트 한 줄은 접속 주소가 아니라 "도메인 끝 확인" 코드(호스트·계정 정보 없음)이므로 이 문자열만 제외
+  const KNOWN_SAFE = 'host.endsWith(".neon.tech")';
+  const chunks = scrub(log).split(KNOWN_SAFE).join("host.endsWith(<suffix>)").split(/^diff --git /m);
   for (const chunk of chunks) {
     const evidence = chunk.startsWith(`a/${HASH_EVIDENCE_FILE} `);
     for (const [name, re] of patterns) {

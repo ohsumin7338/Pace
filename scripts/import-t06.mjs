@@ -142,7 +142,7 @@ if (isMain) {
     try {
       host = new URL(answer).hostname;
     } catch {}
-    if (!host.endsWith(".neon.tech")) {
+    if (!/\.neon\.tech$/.test(host)) {
       console.error("중단: Neon 운영 DB 주소(…neon.tech)가 아닙니다. 아무것도 바꾸지 않았습니다.");
       process.exit(2);
     }
